@@ -6368,16 +6368,16 @@ footer p {
   .igu-msc-page .table-wrapper {
     display: none !important;
   }
-  .igu-btech-page .card-grid,
-  .igu-mtech-page .card-grid,
-  .igu-bca-page .card-grid,
-  .igu-bba-page .card-grid,
-  .igu-bsc-page .card-grid,
-  .igu-ba-page .card-grid,
-  .igu-ma-page .card-grid,
-  .igu-bcom-page .card-grid,
-  .igu-mcom-page .card-grid,
-  .igu-msc-page .card-grid {
+  .igu-btech-page .card-grid.visible,
+  .igu-mtech-page .card-grid.visible,
+  .igu-bca-page .card-grid.visible,
+  .igu-bba-page .card-grid.visible,
+  .igu-bsc-page .card-grid.visible,
+  .igu-ba-page .card-grid.visible,
+  .igu-ma-page .card-grid.visible,
+  .igu-bcom-page .card-grid.visible,
+  .igu-mcom-page .card-grid.visible,
+  .igu-msc-page .card-grid.visible {
     display: grid !important;
   }
   .igu-btech-page .section-header h2,
@@ -7258,6 +7258,542 @@ footer {
 
 .mobile-nav-link:hover {
   background-color: rgba(255, 255, 255, 0.1);
+}
+
+/* Shared mobile layout for every IGU course page. */
+@media (max-width: 768px) {
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .igu-header {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr);
+    gap: 0.85rem;
+    align-items: center;
+    padding: 1rem clamp(1rem, 5vw, 1.4rem);
+    text-align: left;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .igu-logo {
+    width: 52px;
+    height: 52px;
+    padding: 6px;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .igu-header > div:nth-child(2) {
+    min-width: 0;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .igu-header h1 {
+    font-size: clamp(1.05rem, 4.5vw, 1.35rem);
+    line-height: 1.25;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .igu-header p {
+    margin: 0.3rem 0 0;
+    font-size: 0.8rem;
+    line-height: 1.4;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .header-actions {
+    grid-column: 1 / -1;
+    width: 100%;
+    margin: 0;
+    gap: 0.65rem;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .header-actions > * {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.55rem 0.75rem;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .container {
+    box-sizing: border-box;
+    max-width: 100%;
+    margin: 1rem auto;
+    padding: 0 0.85rem;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .toolbar {
+    align-items: stretch;
+    gap: 0.7rem;
+    margin-bottom: 1.2rem;
+    padding: 0.8rem;
+    border-radius: 20px;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .search-wrapper {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+    padding: 0 0.8rem;
+    border: 1px solid var(--border, #e9eef3);
+    border-radius: 14px;
+    background: var(--gradient-card-light);
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .search-wrapper i {
+    display: block;
+    flex: 0 0 auto;
+    margin: 0;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .search-wrapper input {
+    min-width: 0;
+    min-height: 46px;
+    margin: 0;
+    padding: 0.65rem 0;
+    font-size: 16px;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .search-wrapper button {
+    flex: 0 0 auto;
+    width: auto;
+    min-height: 42px;
+    margin: 0;
+    padding: 0.6rem 0.85rem;
+    border-radius: 12px;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .filter-group {
+    box-sizing: border-box;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+    overflow-x: auto;
+    padding: 0.1rem 0 0.45rem;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .filter-btn {
+    flex: 0 0 auto;
+    min-height: 42px;
+    padding: 0.55rem 1rem;
+    white-space: nowrap;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .year-section {
+    margin-bottom: 1rem;
+    border-radius: 20px;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .section-header {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 64px;
+    padding: 0.85rem 1rem;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .section-header h2 {
+    min-width: 0;
+    flex: 1 1 auto;
+    gap: 0.6rem;
+    font-size: clamp(0.95rem, 4vw, 1.1rem);
+    line-height: 1.35;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .section-header h2 i {
+    flex: 0 0 auto;
+    font-size: 1.1rem;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .toggle-icon {
+    flex: 0 0 32px;
+    width: 32px;
+    height: 32px;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .card-grid {
+    gap: 0.75rem;
+    padding: 0.75rem;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .paper-card {
+    box-sizing: border-box;
+    padding: 1rem;
+    border-radius: 18px;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .card-header {
+    align-items: flex-start;
+    gap: 0.65rem;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .card-title {
+    min-width: 0;
+    font-size: 1rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .card-sem {
+    flex: 0 0 auto;
+    padding: 0.35rem 0.7rem;
+    white-space: nowrap;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .card-value {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .paper-card .download-btn {
+    box-sizing: border-box;
+    justify-content: center;
+    width: 100%;
+    min-height: 46px;
+    margin-top: 0.6rem;
+    font-size: 0.9rem;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .no-results {
+    padding: 1.5rem 1rem;
+    border-radius: 20px;
+  }
+}
+
+@media (max-width: 420px) {
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .container {
+    padding: 0 0.65rem;
+  }
+
+  :is(
+    .igu-btech-page,
+    .igu-mtech-page,
+    .igu-bca-page,
+    .igu-bba-page,
+    .igu-bsc-page,
+    .igu-ba-page,
+    .igu-ma-page,
+    .igu-bcom-page,
+    .igu-mcom-page,
+    .igu-msc-page
+  ) .paper-card {
+    padding: 0.85rem;
+  }
 }
 /* ======================================================================
    END OF FILE

@@ -1,7 +1,7 @@
-// Hide the backend host from the browser bundle.
-// Requests always go through the same origin (/api), and in local dev Vite proxies
-// /api to the backend service so the actual backend URL never leaks into the client.
-const API_URL = '/api';
+const API_URL = (
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.DEV ? '/api' : 'https://exam-saarthi-7f8w.onrender.com/api')
+).replace(/\/+$/, '');
 
 let authToken = null;
 
