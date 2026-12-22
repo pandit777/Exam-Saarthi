@@ -1095,6 +1095,7 @@ router.post('/admin/contacts/list', async (req, res) => {
     const { data, error } = await supabaseAdmin
       .from('contacts')
       .select('id, name, email, university, course, message, status, response, responded_at, created_at')
+      .eq('status', 'new')
       .order('created_at', { ascending: false })
       .limit(500);
 

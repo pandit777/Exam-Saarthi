@@ -220,8 +220,8 @@ function AdminDashboard() {
     setFormMessage({ type: '', text: '' });
     try {
       const result = await api.replyToContact(contact.id, response);
-      setContacts((currentContacts) => currentContacts.map((currentContact) => (
-        currentContact.id === contact.id ? result.contact : currentContact
+      setContacts((currentContacts) => currentContacts.filter((currentContact) => (
+        currentContact.id !== contact.id
       )));
       setReplyDrafts((currentDrafts) => ({ ...currentDrafts, [contact.id]: '' }));
       const notificationStatus = result.notificationCreated
