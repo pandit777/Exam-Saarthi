@@ -1019,9 +1019,28 @@ router.post('/admin/users', async (req, res) => {
         .select('*')
         .in('id', userIds);
 
-      if (!error) {
-        profiles?.forEach((profile) => profilesById.set(profile.id, profile));
-      }
+      if (error) throw error;
+      profiles?.forEach((profile) => profilesById.set(profile.id, profile));
+    }
+
+    const usersMissingProfiles = authUsers.filter((authUser) => !profilesById.has(authUser.id));
+    if (usersMissingProfiles.length > 0) {
+      const missingProfiles = usersMissingProfiles.map((authUser) => ({
+        id: authUser.id,
+        email: authUser.email || null,
+        name: authUser.user_metadata?.full_name || authUser.user_metadata?.name || null,
+        university: authUser.user_metadata?.university || null,
+        course: authUser.user_metadata?.course || null,
+        role: 'user',
+        active: true,
+      }));
+      const { data: createdProfiles, error } = await supabaseAdmin
+        .from('users')
+        .upsert(missingProfiles, { onConflict: 'id' })
+        .select('*');
+
+      if (error) throw error;
+      createdProfiles?.forEach((profile) => profilesById.set(profile.id, profile));
     }
 
     const users = authUsers.map((authUser) => {
