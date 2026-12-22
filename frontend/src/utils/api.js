@@ -223,6 +223,18 @@ export const api = {
     return data;
   },
 
+  submitContact: async (contactData) => {
+    const res = await fetch(`${API_URL}/auth/contacts`, {
+      method: 'POST',
+      credentials: 'omit',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(contactData),
+    });
+    const data = await safeJson(res);
+    if (!res.ok) throw new Error(data.message || 'Failed to send contact message');
+    return data;
+  },
+
   // ===== UPDATE PROFILE =====
   updateProfile: async (profileData) => {
     const res = await fetch(`${API_URL}/auth/profile`, {

@@ -1344,6 +1344,100 @@ router.post('/admin/logs', async (req, res) => {
   }
 });
 
+router.post(
+  '/contacts',
+  [
+    body('name').trim().isLength({ min: 1, max: 120 }).withMessage('Name must be between 1 and 120 characters.'),
+    body('email').trim().isEmail().normalizeEmail().withMessage('Enter a valid email address.'),
+    body('university').trim().isLength({ min: 1, max: 200 }).withMessage('Select a university.'),
+    body('course').optional({ nullable: true }).trim().isLength({ max: 120 }).withMessage('Course must be at most 120 characters.'),
+    body('message').trim().isLength({ min: 1, max: 5000 }).withMessage('Message must be between 1 and 5000 characters.'),
+  ],
+  async (req, res) => {
+    try {
+      const validationErrors = validationResult(req);
+      if (!validationErrors.isEmpty()) {
+        return res.status(400).json({ success: false, message: validationErrors.array()[0].msg });
+      }
+
+      const contact = {
+        name: String(req.body.name).trim(),
+        email: normalizeEmail(req.body.email),
+        university: String(req.body.university).trim(),
+        course: String(req.body.course || '').trim() || null,
+        message: String(req.body.message).trim(),
+        status: 'new',
+      };
+      const { data: savedContact, error: saveError } = await supabaseAdmin
+        .from('contacts')
+        .insert(contact)
+        .select('id')
+        .single();
+
+      if (saveError) {
+        if (saveError.code === '42P01' || saveError.code === 'PGRST205') {
+          return res.status(503).json({
+            success: false,
+            message: 'Contact form is not set up yet. Run backend/supabase/contacts.sql in the Supabase SQL Editor.',
+          });
+        }
+        throw saveError;
+      }
+
+      const gmailUser = process.env.GMAIL_USER?.trim();
+      const gmailAppPassword = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, '');
+      if (!gmailUser || !gmailAppPassword) {
+        return res.status(202).json({
+          success: true,
+          emailSent: false,
+          message: 'Your message was saved, but the support email alert is not configured.',
+        });
+      }
+
+      const transporter = nodemailer.createTransport({
+        service: 'gmail',
+        auth: { user: gmailUser, pass: gmailAppPassword },
+      });
+
+      try {
+        await transporter.sendMail({
+          from: `Exam Saarthi Contact Form <${gmailUser}>`,
+          to: 'igupyq@gmail.com',
+          replyTo: contact.email,
+          subject: 'New Exam Saarthi contact form submission',
+          text: [
+            'A new contact form message was submitted.',
+            '',
+            `Name: ${contact.name}`,
+            `Email: ${contact.email}`,
+            `University: ${contact.university}`,
+            `Course: ${contact.course || 'Not provided'}`,
+            '',
+            'Message:',
+            contact.message,
+            '',
+            `Contact record: ${savedContact.id}`,
+          ].join('\n'),
+        });
+      } catch (emailError) {
+        console.error('❌ Contact form saved but support email failed:', emailError.message);
+        return res.status(202).json({
+          success: true,
+          emailSent: false,
+          message: 'Your message was saved, but the support email alert could not be delivered.',
+        });
+      } finally {
+        transporter.close();
+      }
+
+      return res.status(201).json({ success: true, emailSent: true, contactId: savedContact.id });
+    } catch (error) {
+      console.error('❌ Contact form submission failed:', error.message);
+      return res.status(500).json({ success: false, message: 'Unable to save your contact message.' });
+    }
+  }
+);
+
 router.post('/admin/contacts/list', async (req, res) => {
   try {
     await verifyAdmin(req);

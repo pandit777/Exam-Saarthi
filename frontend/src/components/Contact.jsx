@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { universitiesList as universitiesData } from '../data/universities';
-import { supabase } from '../utils/supabase';
+import { api } from '../utils/api';
 
 function Contact() {
   const [showForm, setShowForm] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
   const [showQuickContact, setShowQuickContact] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
@@ -58,7 +59,6 @@ function Contact() {
     setTimeout(() => setError(''), 5000);
   };
 
-  // ✅ SUBMIT TO SUPABASE (No .select())
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -79,25 +79,17 @@ function Contact() {
     setSubmitting(true);
 
     try {
-      // ✅ Insert into Supabase — NO .select()
-      const { error: dbError } = await supabase
-        .from('contacts')
-        .insert([
-          {
-            name: formData.name.trim(),
-            email: formData.email.trim().toLowerCase(),
-            university: formData.university,
-            course: formData.course.trim() || null,
-            message: formData.message.trim(),
-            status: 'new',
-          },
-        ]);
+      const response = await api.submitContact({
+        name: formData.name.trim(),
+        email: formData.email.trim().toLowerCase(),
+        university: formData.university,
+        course: formData.course.trim() || null,
+        message: formData.message.trim(),
+      });
 
-      if (dbError) {
-        throw new Error(dbError.message || 'Failed to save message');
-      }
-
-      // Success
+      setSuccessMessage(response.emailSent
+        ? "Thank you for contacting Exam Saarthi. We'll get back to you soon."
+        : response.message || 'Your message was saved, but the support email alert could not be delivered.');
       setShowForm(false);
       setShowSuccess(true);
       setFormData({
@@ -350,7 +342,7 @@ function Contact() {
               Message Sent!
             </h2>
             <p style={{ marginBottom: '1rem' }}>
-              Thank you for contacting Exam Saarthi. We'll get back to you soon.
+              {successMessage}
             </p>
             <button className="continue-btn" onClick={handleContinue}>
               Continue
