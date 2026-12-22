@@ -9,56 +9,38 @@ function Header({ theme, toggleTheme }) {
   const hasUserSession = isLoggedIn || Boolean(user?.id || userProfile?.id);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [notifications, setNotifications] = useState([]);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [notificationsError, setNotificationsError] = useState('');
+  const [siteVisitError, setSiteVisitError] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
 
   useEffect(() => {
     setMobileOpen(false);
     setDropdownOpen(false);
-    setNotificationsOpen(false);
   }, [location.pathname]);
-
-  const loadNotifications = async (showLoading = false) => {
-    if (showLoading) setNotificationsLoading(true);
-    try {
-      const response = await api.getNotifications();
-      setNotifications(response.notifications || []);
-      setNotificationsError('');
-    } catch (error) {
-      setNotificationsError(error.message || 'Unable to load notifications.');
-    } finally {
-      if (showLoading) setNotificationsLoading(false);
-    }
-  };
 
   useEffect(() => {
     if (!hasUserSession || !user?.id) {
-      setNotifications([]);
+      setUnreadCount(0);
       setNotificationsError('');
       return undefined;
     }
 
     let active = true;
-    const refresh = async (showLoading = false) => {
-      if (showLoading) setNotificationsLoading(true);
+    const refresh = async () => {
       try {
         const response = await api.getNotifications();
         if (active) {
-          setNotifications(response.notifications || []);
+          setUnreadCount(response.unreadCount ?? 0);
           setNotificationsError('');
         }
       } catch (error) {
         if (active) setNotificationsError(error.message || 'Unable to load notifications.');
-      } finally {
-        if (active && showLoading) setNotificationsLoading(false);
       }
     };
 
-    void refresh(true);
+    void refresh();
     const intervalId = window.setInterval(() => { void refresh(); }, 30_000);
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') void refresh();
@@ -70,29 +52,33 @@ function Header({ theme, toggleTheme }) {
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [hasUserSession, user?.id]);
+  }, [hasUserSession, user?.id, location.pathname]);
 
-  const handleMarkNotificationRead = async (notificationId) => {
-    try {
-      await api.markNotificationRead(notificationId);
-      setNotifications((current) => current.map((notification) => (
-        notification.id === notificationId ? { ...notification, is_read: true } : notification
-      )));
-      setNotificationsError('');
-    } catch (error) {
-      setNotificationsError(error.message || 'Unable to update notification.');
+  useEffect(() => {
+    if (!hasUserSession || !user?.id) {
+      setSiteVisitError('');
+      return undefined;
     }
-  };
 
-  const handleMarkAllNotificationsRead = async () => {
-    try {
-      await api.markAllNotificationsRead();
-      setNotifications((current) => current.map((notification) => ({ ...notification, is_read: true })));
-      setNotificationsError('');
-    } catch (error) {
-      setNotificationsError(error.message || 'Unable to update notifications.');
-    }
-  };
+    let active = true;
+    const recordSiteVisit = async () => {
+      if (document.visibilityState !== 'visible') return;
+
+      try {
+        await api.recordSiteVisit();
+        if (active) setSiteVisitError('');
+      } catch (error) {
+        if (active) setSiteVisitError(error.message || 'Unable to update site visit activity.');
+      }
+    };
+
+    void recordSiteVisit();
+    document.addEventListener('visibilitychange', recordSiteVisit);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', recordSiteVisit);
+    };
+  }, [hasUserSession, user?.id, location.pathname]);
 
   const handleLogout = async () => {
     await logout();
@@ -117,46 +103,8 @@ function Header({ theme, toggleTheme }) {
     null;
 
   const initial = displayName.charAt(0).toUpperCase();
-  const unreadCount = notifications.filter((notification) => !notification.is_read).length;
 
   const isActive = (path) => location.pathname === path;
-  const renderNotificationPanel = () => (
-    <div className="notification-panel" onClick={(event) => event.stopPropagation()}>
-      <div className="notification-panel-heading">
-        <strong>Notifications</strong>
-        {unreadCount > 0 && (
-          <button type="button" onClick={handleMarkAllNotificationsRead}>
-            Mark all read
-          </button>
-        )}
-      </div>
-      {notificationsError && <p className="notification-error" role="alert">{notificationsError}</p>}
-      {notificationsLoading ? (
-        <p className="notification-empty">Loading notifications...</p>
-      ) : notifications.length > 0 ? (
-        <div className="notification-list">
-          {notifications.map((notification) => (
-            <button
-              type="button"
-              key={notification.id}
-              className={`notification-item ${notification.is_read ? 'read' : 'unread'}`}
-              onClick={() => {
-                if (!notification.is_read) void handleMarkNotificationRead(notification.id);
-              }}
-            >
-              <span className="notification-item-title">{notification.title}</span>
-              <span className="notification-item-message">{notification.message}</span>
-              <time dateTime={notification.created_at}>
-                {notification.created_at ? new Date(notification.created_at).toLocaleString() : ''}
-              </time>
-            </button>
-          ))}
-        </div>
-      ) : !notificationsError ? (
-        <p className="notification-empty">You're all caught up.</p>
-      ) : null}
-    </div>
-  );
 
   const getMarqueeMessage = () => {
     const path = location.pathname;
@@ -224,21 +172,15 @@ function Header({ theme, toggleTheme }) {
           {/* ====== YE HAI MAIN PART ====== */}
           {hasUserSession && (
             <div className="notification-center">
-              <button
-                type="button"
+              <Link
+                to="/notifications"
                 className="notification-bell"
                 aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
-                aria-expanded={notificationsOpen}
-                onClick={() => {
-                  const nextOpen = !notificationsOpen;
-                  setNotificationsOpen(nextOpen);
-                  if (nextOpen) void loadNotifications();
-                }}
+                title="Open all notifications"
               >
                 <i className="fas fa-bell"></i>
                 {unreadCount > 0 && <span className="notification-count">{unreadCount > 99 ? '99+' : unreadCount}</span>}
-              </button>
-              {notificationsOpen && renderNotificationPanel()}
+              </Link>
             </div>
           )}
 
@@ -338,21 +280,15 @@ function Header({ theme, toggleTheme }) {
 
         {hasUserSession && (
           <div className="notification-center mobile-header-notification">
-            <button
-              type="button"
+            <Link
+              to="/notifications"
               className="notification-bell"
               aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
-              aria-expanded={notificationsOpen}
-              onClick={() => {
-                const nextOpen = !notificationsOpen;
-                setNotificationsOpen(nextOpen);
-                if (nextOpen) void loadNotifications();
-              }}
+              title="Open all notifications"
             >
               <i className="fas fa-bell"></i>
               {unreadCount > 0 && <span className="notification-count">{unreadCount > 99 ? '99+' : unreadCount}</span>}
-            </button>
-            {notificationsOpen && renderNotificationPanel()}
+            </Link>
           </div>
         )}
 
@@ -364,6 +300,12 @@ function Header({ theme, toggleTheme }) {
           <i className={mobileOpen ? 'fas fa-times' : 'fas fa-bars'}></i>
         </button>
       </div>
+
+      {(notificationsError || siteVisitError) && (
+        <p className="header-notification-error" role="alert">
+          {siteVisitError || notificationsError}
+        </p>
+      )}
 
       {/* MARQUEE */}
       <marquee behavior="scroll" direction="left" scrollamount="6">

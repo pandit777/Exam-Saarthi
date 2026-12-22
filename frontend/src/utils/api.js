@@ -174,8 +174,23 @@ export const api = {
     return safeJson(res);
   },
 
-  getNotifications: async () => {
-    const res = await fetch(`${API_URL}/auth/notifications`, {
+  recordSiteVisit: async () => {
+    const res = await fetch(`${API_URL}/auth/visit`, {
+      method: 'POST',
+      credentials: 'omit',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ access_token: authToken }),
+    });
+    const data = await safeJson(res);
+    if (!res.ok) throw new Error(data.message || 'Failed to update site visit activity');
+    return data;
+  },
+
+  getNotifications: async ({ all = false } = {}) => {
+    const params = new URLSearchParams();
+    if (all) params.set('all', 'true');
+    const query = params.toString();
+    const res = await fetch(`${API_URL}/auth/notifications${query ? `?${query}` : ''}`, {
       credentials: 'omit',
       headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
     });

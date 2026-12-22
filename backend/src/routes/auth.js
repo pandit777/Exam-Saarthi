@@ -737,26 +737,128 @@ router.get('/me', async (req, res) => {
   }
 });
 
+router.post('/visit', requireAuth, async (req, res) => {
+  try {
+    const lastVisitAt = new Date().toISOString();
+    const { data: updatedProfile, error: updateError } = await supabaseAdmin
+      .from('users')
+      .update({ last_visit_at: lastVisitAt })
+      .eq('id', req.user.id)
+      .select('id')
+      .maybeSingle();
+
+    if (updateError) {
+      if (updateError.code === '42703' || updateError.code === 'PGRST204') {
+        return res.status(503).json({
+          success: false,
+          message: 'Site visit tracking is not set up yet. Run backend/supabase/users.sql in the Supabase SQL Editor.',
+        });
+      }
+      throw updateError;
+    }
+
+    if (!updatedProfile) {
+      const metadata = req.user.user_metadata || {};
+      const { error: insertError } = await supabaseAdmin
+        .from('users')
+        .insert({
+          id: req.user.id,
+          email: req.user.email || null,
+          name: metadata.full_name || metadata.name || null,
+          university: metadata.university || null,
+          course: metadata.course || null,
+          role: 'user',
+          active: true,
+          last_visit_at: lastVisitAt,
+        });
+
+      if (insertError?.code === '23505') {
+        const { data: retriedProfile, error: retryError } = await supabaseAdmin
+          .from('users')
+          .update({ last_visit_at: lastVisitAt })
+          .eq('id', req.user.id)
+          .select('id')
+          .maybeSingle();
+
+        if (retryError) throw retryError;
+        if (!retriedProfile) throw insertError;
+      } else if (insertError) {
+        if (insertError.code === '42703' || insertError.code === 'PGRST204') {
+          return res.status(503).json({
+            success: false,
+            message: 'Site visit tracking is not set up yet. Run backend/supabase/users.sql in the Supabase SQL Editor.',
+          });
+        }
+        throw insertError;
+      }
+    }
+
+    return res.json({ success: true, lastVisitAt });
+  } catch (error) {
+    console.error('❌ Site visit update failed:', error.message);
+    return res.status(500).json({ success: false, message: 'Unable to update site visit activity.' });
+  }
+});
+
 router.get('/notifications', requireAuth, async (req, res) => {
   try {
-    const { data: notifications, error } = await supabaseAdmin
+    const { count: unreadCount, error: countError } = await supabaseAdmin
       .from('notifications')
-      .select('id, title, message, is_read, created_at')
+      .select('id', { count: 'exact', head: true })
       .eq('user_id', req.user.id)
-      .order('created_at', { ascending: false })
-      .limit(50);
+      .eq('is_read', false);
 
-    if (error) {
-      if (error.code === '42P01' || error.code === 'PGRST205') {
+    if (countError) {
+      if (countError.code === '42P01' || countError.code === 'PGRST205') {
         return res.status(503).json({
           success: false,
           message: 'Notifications are not set up yet. Run backend/supabase/contacts.sql in the Supabase SQL Editor.',
         });
       }
-      throw error;
+      throw countError;
     }
 
-    return res.json({ success: true, notifications: notifications || [] });
+    const notifications = [];
+    const pageSize = 500;
+
+    if (req.query.all !== 'true') {
+      const { data, error } = await supabaseAdmin
+        .from('notifications')
+        .select('id, title, message, is_read, created_at')
+        .eq('user_id', req.user.id)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .limit(50);
+
+      if (error) throw error;
+      return res.json({ success: true, notifications: data || [], unreadCount: unreadCount || 0 });
+    }
+
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await supabaseAdmin
+        .from('notifications')
+        .select('id, title, message, is_read, created_at')
+        .eq('user_id', req.user.id)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(offset, offset + pageSize - 1);
+
+      if (error) {
+        if (error.code === '42P01' || error.code === 'PGRST205') {
+          return res.status(503).json({
+            success: false,
+            message: 'Notifications are not set up yet. Run backend/supabase/contacts.sql in the Supabase SQL Editor.',
+          });
+        }
+        throw error;
+      }
+
+      const page = data || [];
+      notifications.push(...page);
+      if (page.length < pageSize) break;
+    }
+
+    return res.json({ success: true, notifications, unreadCount: unreadCount || 0 });
   } catch (error) {
     console.error('❌ Notification lookup failed:', error.message);
     return res.status(500).json({ success: false, message: 'Unable to load notifications.' });

@@ -39,6 +39,7 @@ import ForgotPassword from './components/ForgotPassword';
 import ResetPassword from './components/ResetPassword';
 import Profile from './components/Profile';
 import Dashboard from './components/Dashboard';
+import NotificationInbox from './components/NotificationInbox';
 
 import AdminLogin from './components/AdminLogin';
 import AdminDashboard from './components/AdminDashboard';
@@ -104,6 +105,14 @@ const seoData = {
       'Contact Exam Saarthi for questions and support.',
     keywords:
       'contact Exam Saarthi, support',
+  },
+
+  '/notifications': {
+    title: 'Notifications | Exam Saarthi',
+    description:
+      'View and manage your Exam Saarthi notifications.',
+    keywords:
+      'Exam Saarthi notifications',
   },
 };
 
@@ -498,6 +507,11 @@ function AppContent() {
                 <Route
                   path="/profile"
                   element={<Profile />}
+                />
+
+                <Route
+                  path="/notifications"
+                  element={<NotificationInbox />}
                 />
 
                 {/* DASHBOARD */}
