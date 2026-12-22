@@ -168,14 +168,22 @@ function AdminDashboard() {
       if (response.paper) {
         setPapers((prev) => [response.paper, ...prev]);
       }
+      const notificationStatus = `In-app notifications created: ${response.notificationsCreated || 0}. Email accepted for ${response.emailsSent || 0} of ${(response.emailsSent || 0) + (response.emailsFailed || 0)} users.${response.notificationWarning ? ` ${response.notificationWarning}` : ''}`;
+      const notificationStatusType = response.notificationWarning ? 'error' : 'success';
 
       if (saveAndContinue) {
         setPaperForm(initialPaperForm);
-        setFormMessage({ type: 'success', text: 'Paper saved. You can add another paper.' });
+        setFormMessage({
+          type: notificationStatusType,
+          text: `Paper saved. You can add another paper. ${notificationStatus}`,
+        });
       } else {
         setPaperForm(initialPaperForm);
         setActiveTab('papers');
-        setFormMessage({ type: 'success', text: 'Paper saved successfully.' });
+        setFormMessage({
+          type: notificationStatusType,
+          text: `Paper saved successfully. ${notificationStatus}`,
+        });
       }
     } catch (error) {
       setFormMessage({ type: 'error', text: error.message || 'Unable to save paper.' });

@@ -43,6 +43,160 @@ const normalizePaperYear = (value) => {
   const match = raw.match(/\d{4}/);
   return match ? match[0] : raw.replace(/[^\d]/g, '');
 };
+const sendPaperUploadNotifications = async (paper) => {
+  const warnings = [];
+  const users = [];
+  const pageSize = 500;
+
+  try {
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await supabaseAdmin
+        .from('users')
+        .select('id, email, role')
+        .order('id', { ascending: true })
+        .range(offset, offset + pageSize - 1);
+
+      if (error) throw error;
+
+      const page = data || [];
+      users.push(...page);
+      if (page.length < pageSize) break;
+    }
+  } catch (error) {
+    console.error('❌ Paper saved but notification recipients could not be loaded:', error.message);
+    return {
+      notificationsCreated: 0,
+      emailsSent: 0,
+      emailsFailed: 0,
+      notificationWarning: 'Paper saved, but notification recipients could not be loaded.',
+    };
+  }
+
+  const recipients = users.filter((user) => (
+    user.role !== 'admin' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user.email || '')
+  ));
+  if (recipients.length === 0) {
+    return {
+      notificationsCreated: 0,
+      emailsSent: 0,
+      emailsFailed: 0,
+      notificationWarning: 'Paper saved, but no registered users with valid email addresses were found.',
+    };
+  }
+
+  const title = `New paper: ${paper.paper_name}`.slice(0, 120);
+  const message = [
+    'A new question paper has been uploaded.',
+    `Course: ${paper.course_name}`,
+    `Semester: ${paper.semester}`,
+    `Year: ${paper.year || 'Not specified'}`,
+  ].join('\n');
+  const createdNotifications = [];
+
+  for (let offset = 0; offset < recipients.length; offset += pageSize) {
+    const recipientBatch = recipients.slice(offset, offset + pageSize);
+    const { data, error } = await supabaseAdmin
+      .from('notifications')
+      .insert(recipientBatch.map((recipient) => ({
+        user_id: recipient.id,
+        title,
+        message,
+        is_read: false,
+        email_sent: false,
+      })))
+      .select('id, user_id');
+
+    if (error) {
+      console.error('❌ Paper saved but in-app notifications could not be created:', error.message);
+      warnings.push(error.code === '42P01' || error.code === 'PGRST205'
+        ? 'Run backend/supabase/contacts.sql in Supabase to enable in-app notifications.'
+        : 'In-app notifications could not be created.');
+      break;
+    }
+    createdNotifications.push(...(data || []));
+  }
+
+  const gmailUser = process.env.GMAIL_USER?.trim();
+  const gmailAppPassword = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, '');
+  let emailsSent = 0;
+
+  if (!gmailUser || !gmailAppPassword) {
+    warnings.push('In-app notifications were created, but paper-upload email is not configured on the backend.');
+  } else {
+    const transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user: gmailUser, pass: gmailAppPassword },
+    });
+
+    try {
+      for (let offset = 0; offset < recipients.length; offset += pageSize) {
+        const recipientBatch = recipients.slice(offset, offset + pageSize);
+        const [primaryRecipient, ...bccRecipients] = recipientBatch;
+
+        try {
+          const mailResult = await transporter.sendMail({
+            from: `Exam Saarthi Support <${gmailUser}>`,
+            to: primaryRecipient.email,
+            bcc: bccRecipients.map((recipient) => recipient.email),
+            replyTo: gmailUser,
+            subject: `New paper uploaded: ${paper.paper_name}`,
+            text: [
+              'A new question paper is now available on Exam Saarthi.',
+              '',
+              `Paper: ${paper.paper_name}`,
+              `Course: ${paper.course_name}`,
+              `Semester: ${paper.semester}`,
+              `Year: ${paper.year || 'Not specified'}`,
+              `Open paper: ${paper.google_drive_link}`,
+              '',
+              'Visit Exam Saarthi to find more study resources.',
+            ].join('\n'),
+          });
+          const acceptedEmails = new Set((mailResult.accepted || []).map((address) => (
+            normalizeEmail(typeof address === 'string' ? address : address?.address)
+          )));
+          const acceptedRecipients = recipientBatch.filter((recipient) => (
+            acceptedEmails.has(normalizeEmail(recipient.email))
+          ));
+          emailsSent += acceptedRecipients.length;
+
+          if (acceptedRecipients.length < recipientBatch.length) {
+            warnings.push(`Email provider accepted ${acceptedRecipients.length} of ${recipientBatch.length} addresses in a paper-upload batch.`);
+          }
+
+          const acceptedUserIds = acceptedRecipients.map((recipient) => recipient.id);
+          const acceptedNotificationIds = createdNotifications
+            .filter((notification) => acceptedUserIds.includes(notification.user_id))
+            .map((notification) => notification.id);
+          if (acceptedNotificationIds.length > 0) {
+            const { error: emailStatusError } = await supabaseAdmin
+              .from('notifications')
+              .update({ email_sent: true })
+              .in('id', acceptedNotificationIds);
+
+            if (emailStatusError) {
+              console.error('❌ Paper-upload emails sent but delivery status could not be saved:', emailStatusError.message);
+              warnings.push('Email was sent, but delivery status could not be saved.');
+            }
+          }
+        } catch (emailError) {
+          console.error('❌ Paper-upload notification email failed:', emailError.message);
+          warnings.push('Paper-upload email could not be sent to one or more users.');
+        }
+      }
+    } finally {
+      transporter.close();
+    }
+  }
+
+  const emailsFailed = recipients.length - emailsSent;
+  return {
+    notificationsCreated: createdNotifications.length,
+    emailsSent,
+    emailsFailed,
+    notificationWarning: warnings.length > 0 ? [...new Set(warnings)].join(' ') : '',
+  };
+};
 const updateLastLogin = async (userId) => {
   try {
     const { error } = await supabaseAdmin
@@ -1426,7 +1580,25 @@ router.post('/admin/papers', async (req, res) => {
       throw error;
     }
 
-    return res.status(201).json({ success: true, message: 'Paper saved successfully', paper: data });
+    let notificationResult;
+    try {
+      notificationResult = await sendPaperUploadNotifications(data);
+    } catch (notificationError) {
+      console.error('❌ Paper saved but notifications failed:', notificationError.message);
+      notificationResult = {
+        notificationsCreated: 0,
+        emailsSent: 0,
+        emailsFailed: 0,
+        notificationWarning: 'Paper saved, but notifications could not be sent.',
+      };
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: 'Paper saved successfully',
+      paper: data,
+      ...notificationResult,
+    });
   } catch (error) {
     return res.status(400).json({ success: false, message: error.message || 'Unable to save paper' });
   }

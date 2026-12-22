@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../utils/api';
@@ -10,8 +10,10 @@ function Header({ theme, toggleTheme }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationToast, setNotificationToast] = useState(null);
   const [notificationsError, setNotificationsError] = useState('');
   const [siteVisitError, setSiteVisitError] = useState('');
+  const seenNotificationIds = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -21,8 +23,16 @@ function Header({ theme, toggleTheme }) {
   }, [location.pathname]);
 
   useEffect(() => {
+    if (!notificationToast) return undefined;
+    const timeoutId = window.setTimeout(() => setNotificationToast(null), 7000);
+    return () => window.clearTimeout(timeoutId);
+  }, [notificationToast]);
+
+  useEffect(() => {
     if (!hasUserSession || !user?.id) {
       setUnreadCount(0);
+      setNotificationToast(null);
+      seenNotificationIds.current = null;
       setNotificationsError('');
       return undefined;
     }
@@ -32,6 +42,15 @@ function Header({ theme, toggleTheme }) {
       try {
         const response = await api.getNotifications();
         if (active) {
+          const currentNotifications = response.notifications || [];
+          const previousIds = seenNotificationIds.current;
+          if (previousIds) {
+            const newestUnread = currentNotifications.find((notification) => (
+              !notification.is_read && !previousIds.has(notification.id)
+            ));
+            if (newestUnread) setNotificationToast(newestUnread);
+          }
+          seenNotificationIds.current = new Set(currentNotifications.map((notification) => notification.id));
           setUnreadCount(response.unreadCount ?? 0);
           setNotificationsError('');
         }
@@ -305,6 +324,27 @@ function Header({ theme, toggleTheme }) {
         <p className="header-notification-error" role="alert">
           {siteVisitError || notificationsError}
         </p>
+      )}
+
+      {notificationToast && (
+        <aside className="notification-toast" role="status" aria-live="polite">
+          <div className="notification-toast-content">
+            <span>New notification</span>
+            <strong>{notificationToast.title}</strong>
+            <p>{notificationToast.message}</p>
+            <Link to="/notifications" onClick={() => setNotificationToast(null)}>
+              Open inbox
+            </Link>
+          </div>
+          <button
+            type="button"
+            className="notification-toast-dismiss"
+            aria-label="Dismiss notification"
+            onClick={() => setNotificationToast(null)}
+          >
+            <i className="fas fa-times"></i>
+          </button>
+        </aside>
       )}
 
       {/* MARQUEE */}
