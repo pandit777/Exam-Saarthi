@@ -63,8 +63,10 @@ function Register() {
 
       if (regError) throw regError;
 
-      if (!data?.session?.access_token) {
-        throw new Error('Account created, but automatic sign-in could not be completed. Please try logging in.');
+      if (data?.requiresLogin || !data?.session?.access_token) {
+        setSuccess(data?.message || 'Registration successful. Please log in with your email and password.');
+        setTimeout(() => navigate('/login', { replace: true }), 1500);
+        return;
       }
 
       setSuccess('Account created! You are now signed in. Redirecting...');

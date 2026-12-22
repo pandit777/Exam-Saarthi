@@ -216,6 +216,9 @@ export const AuthProvider = ({ children }) => {
       }
 
       if (!response.session?.access_token || !response.session?.refresh_token) {
+        if (response.requiresLogin) {
+          return { data: response, error: null };
+        }
         throw new Error('Account created, but automatic sign-in could not be completed. Please try logging in.');
       }
 

@@ -392,20 +392,37 @@ router.post(
 
       console.log('✅ Profile saved');
       await logUserActivity(req, authData.user, 'register', name, { source: 'email' });
-      await updateLastLogin(authData.user.id);
 
+      const signInAuth = createRequestAuthClient();
+      const { data: signedInData, error: signInError } = await signInAuth.auth.signInWithPassword({
+        email: normalizedEmail,
+        password,
+      });
+      const registeredUser = {
+        id: authData.user.id,
+        email: authData.user.email,
+        name,
+        university,
+        course,
+        role: 'user',
+      };
+
+      if (signInError || !signedInData?.session) {
+        console.error('❌ Account created but automatic sign-in failed:', signInError?.message || 'No session returned');
+        return res.status(201).json({
+          success: true,
+          requiresLogin: true,
+          message: 'Registration successful. Please log in with your email and password.',
+          user: registeredUser,
+        });
+      }
+
+      await updateLastLogin(authData.user.id);
       return res.status(201).json({
         success: true,
         message: 'Registration successful',
-        user: {
-          id: authData.user.id,
-          email: authData.user.email,
-          name,
-          university,
-          course,
-          role: 'user',
-        },
-        session: verifiedOtp.session,
+        user: registeredUser,
+        session: signedInData.session,
       });
     } catch (error) {
       console.error('❌ Register error:', error);
