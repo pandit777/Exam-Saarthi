@@ -168,7 +168,7 @@ router.post(
         type: 'email',
       });
 
-      if (verificationError || !verifiedOtp?.user) {
+      if (verificationError || !verifiedOtp?.user || !verifiedOtp?.session) {
         return res.status(400).json({ success: false, message: 'Verification code is invalid or expired. Request a new code.' });
       }
 
@@ -237,32 +237,7 @@ router.post(
 
       console.log('✅ Profile saved');
       await logUserActivity(req, authData.user, 'register', name, { source: 'email' });
-
-      const { data: sessionData, error: sessionError } = await requestAuth.auth.signInWithPassword({
-        email: normalizedEmail,
-        password,
-      });
-
-      if (sessionData?.user?.id) {
-        await updateLastLogin(sessionData.user.id);
-      }
-
-      if (sessionError || !sessionData?.session) {
-        console.error('❌ Registration login error:', sessionError?.message || 'Session was not created');
-        return res.status(201).json({
-          success: true,
-          message: 'Registration successful. Please login with your password.',
-          user: {
-            id: authData.user.id,
-            email: authData.user.email,
-            name,
-            university,
-            course,
-            role: 'user',
-          },
-          session: null,
-        });
-      }
+      await updateLastLogin(authData.user.id);
 
       return res.status(201).json({
         success: true,
@@ -275,7 +250,7 @@ router.post(
           course,
           role: 'user',
         },
-        session: sessionData?.session || null,
+        session: verifiedOtp.session,
       });
     } catch (error) {
       console.error('❌ Register error:', error);

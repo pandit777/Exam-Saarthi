@@ -211,21 +211,24 @@ export const AuthProvider = ({ children }) => {
     try {
       const response = await api.register(userData);
 
-      if (response.success && response.session) {
-        if (!response.session.access_token) {
-          throw new Error('Account created but no session was created. Please login again.');
-        }
-        const { error: sessionError } = await supabase.auth.setSession({
-          access_token: response.session.access_token,
-          refresh_token: response.session.refresh_token,
-        });
-        if (sessionError) throw sessionError;
-        setAuthToken(response.session.access_token);
-        setUser(response.user);
-        setUserProfile(response.user);
-        setIsLoggedIn(true);
-        await logUserAction(response.user, 'register', { source: 'email' });
+      if (!response.success) {
+        throw new Error(response.message || 'Registration failed. Please try again.');
       }
+
+      if (!response.session?.access_token || !response.session?.refresh_token) {
+        throw new Error('Account created, but automatic sign-in could not be completed. Please try logging in.');
+      }
+
+      const { error: sessionError } = await supabase.auth.setSession({
+        access_token: response.session.access_token,
+        refresh_token: response.session.refresh_token,
+      });
+      if (sessionError) throw sessionError;
+      setAuthToken(response.session.access_token);
+      setUser(response.user);
+      setUserProfile(response.user);
+      setIsLoggedIn(true);
+      await logUserAction(response.user, 'register', { source: 'email' });
 
       return { data: response, error: null };
     } catch (error) {

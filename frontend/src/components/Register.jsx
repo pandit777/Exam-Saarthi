@@ -63,13 +63,12 @@ function Register() {
 
       if (regError) throw regError;
 
-      if (data?.session) {
-        setSuccess('Account created! Redirecting...');
-        setTimeout(() => navigate('/dashboard'), 1000);
-      } else {
-        setSuccess('Account created! Please login with your password.');
-        setTimeout(() => navigate('/login'), 1200);
+      if (!data?.session?.access_token) {
+        throw new Error('Account created, but automatic sign-in could not be completed. Please try logging in.');
       }
+
+      setSuccess('Account created! You are now signed in. Redirecting...');
+      setTimeout(() => navigate('/dashboard', { replace: true }), 1000);
     } catch (err) {
       setError(err.message || 'Registration failed. Please check your details and server connection.');
     } finally {
