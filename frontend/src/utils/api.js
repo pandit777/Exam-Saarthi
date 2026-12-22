@@ -12,6 +12,7 @@ export const setAuthToken = (token) => {
 const getAuthHeaders = () => {
   return {
     'Content-Type': 'application/json',
+    ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
   };
 };
 
@@ -173,6 +174,40 @@ export const api = {
     return safeJson(res);
   },
 
+  getNotifications: async () => {
+    const res = await fetch(`${API_URL}/auth/notifications`, {
+      credentials: 'omit',
+      headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+    });
+    const data = await safeJson(res);
+    if (!res.ok) throw new Error(data.message || 'Failed to load notifications');
+    return data;
+  },
+
+  markNotificationRead: async (notificationId) => {
+    const res = await fetch(`${API_URL}/auth/notifications/read`, {
+      method: 'POST',
+      credentials: 'omit',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ notificationId, access_token: authToken }),
+    });
+    const data = await safeJson(res);
+    if (!res.ok) throw new Error(data.message || 'Failed to update notification');
+    return data;
+  },
+
+  markAllNotificationsRead: async () => {
+    const res = await fetch(`${API_URL}/auth/notifications/read-all`, {
+      method: 'POST',
+      credentials: 'omit',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ access_token: authToken }),
+    });
+    const data = await safeJson(res);
+    if (!res.ok) throw new Error(data.message || 'Failed to update notifications');
+    return data;
+  },
+
   // ===== UPDATE PROFILE =====
   updateProfile: async (profileData) => {
     const res = await fetch(`${API_URL}/auth/profile`, {
@@ -199,6 +234,45 @@ export const api = {
     });
     const data = await safeJson(res);
     if (!res.ok) throw new Error(data.message || 'Failed to load users');
+    return data;
+  },
+
+  // ===== ADMIN: GET CONTACT QUERIES =====
+  getAdminContacts: async () => {
+    const res = await fetch(`${API_URL}/auth/admin/contacts/list`, {
+      method: 'POST',
+      credentials: 'omit',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ access_token: authToken }),
+    });
+    const data = await safeJson(res);
+    if (!res.ok) throw new Error(data.message || 'Failed to load contact queries');
+    return data;
+  },
+
+  // ===== ADMIN: EMAIL A CONTACT QUERY REPLY =====
+  replyToContact: async (contactId, response) => {
+    const res = await fetch(`${API_URL}/auth/admin/contacts/reply`, {
+      method: 'POST',
+      credentials: 'omit',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ contactId, response, access_token: authToken }),
+    });
+    const data = await safeJson(res);
+    if (!res.ok) throw new Error(data.message || 'Failed to send reply');
+    return data;
+  },
+
+  // ===== ADMIN: SEND IN-APP AND EMAIL NOTIFICATIONS =====
+  sendAdminNotification: async (notification) => {
+    const res = await fetch(`${API_URL}/auth/admin/notifications`, {
+      method: 'POST',
+      credentials: 'omit',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ ...notification, access_token: authToken }),
+    });
+    const data = await safeJson(res);
+    if (!res.ok) throw new Error(data.message || 'Failed to send notifications');
     return data;
   },
 

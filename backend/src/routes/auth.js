@@ -1,5 +1,6 @@
 import express from 'express';
 import { createClient } from '@supabase/supabase-js';
+import nodemailer from 'nodemailer';
 import { FRONTEND_URL } from '../utils/frontendConfig.js';
 import { body, validationResult } from 'express-validator';
 import { AVATAR_BUCKET, supabase, supabaseAdmin } from '../utils/supabase.js';
@@ -736,6 +737,95 @@ router.get('/me', async (req, res) => {
   }
 });
 
+router.get('/notifications', requireAuth, async (req, res) => {
+  try {
+    const { data: notifications, error } = await supabaseAdmin
+      .from('notifications')
+      .select('id, title, message, is_read, created_at')
+      .eq('user_id', req.user.id)
+      .order('created_at', { ascending: false })
+      .limit(50);
+
+    if (error) {
+      if (error.code === '42P01' || error.code === 'PGRST205') {
+        return res.status(503).json({
+          success: false,
+          message: 'Notifications are not set up yet. Run backend/supabase/contacts.sql in the Supabase SQL Editor.',
+        });
+      }
+      throw error;
+    }
+
+    return res.json({ success: true, notifications: notifications || [] });
+  } catch (error) {
+    console.error('❌ Notification lookup failed:', error.message);
+    return res.status(500).json({ success: false, message: 'Unable to load notifications.' });
+  }
+});
+
+router.post(
+  '/notifications/read',
+  requireAuth,
+  [body('notificationId').isUUID().withMessage('Invalid notification.')],
+  async (req, res) => {
+    try {
+      const validationErrors = validationResult(req);
+      if (!validationErrors.isEmpty()) {
+        return res.status(400).json({ success: false, message: validationErrors.array()[0].msg });
+      }
+
+      const { data, error } = await supabaseAdmin
+        .from('notifications')
+        .update({ is_read: true })
+        .eq('id', req.body.notificationId)
+        .eq('user_id', req.user.id)
+        .select('id')
+        .maybeSingle();
+
+      if (error) {
+        if (error.code === '42P01' || error.code === 'PGRST205') {
+          return res.status(503).json({
+            success: false,
+            message: 'Notifications are not set up yet. Run backend/supabase/contacts.sql in the Supabase SQL Editor.',
+          });
+        }
+        throw error;
+      }
+      if (!data) return res.status(404).json({ success: false, message: 'Notification not found.' });
+
+      return res.json({ success: true });
+    } catch (error) {
+      console.error('❌ Notification update failed:', error.message);
+      return res.status(500).json({ success: false, message: 'Unable to update notification.' });
+    }
+  }
+);
+
+router.post('/notifications/read-all', requireAuth, async (req, res) => {
+  try {
+    const { error } = await supabaseAdmin
+      .from('notifications')
+      .update({ is_read: true })
+      .eq('user_id', req.user.id)
+      .eq('is_read', false);
+
+    if (error) {
+      if (error.code === '42P01' || error.code === 'PGRST205') {
+        return res.status(503).json({
+          success: false,
+          message: 'Notifications are not set up yet. Run backend/supabase/contacts.sql in the Supabase SQL Editor.',
+        });
+      }
+      throw error;
+    }
+
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('❌ Notification update failed:', error.message);
+    return res.status(500).json({ success: false, message: 'Unable to update notifications.' });
+  }
+});
+
 const verifyAdmin = async (req) => {
   const token = req.headers.authorization?.replace('Bearer ', '') || req.body?.access_token;
   if (!token) {
@@ -763,6 +853,145 @@ const verifyAdmin = async (req) => {
 
   return { user, profile };
 };
+
+router.post(
+  '/admin/notifications',
+  [
+    body('recipientIds')
+      .isArray({ min: 1, max: 500 })
+      .withMessage('Select between 1 and 500 users for each notification.'),
+    body('recipientIds.*').isUUID().withMessage('Invalid notification recipient.'),
+    body('title').trim().isLength({ min: 1, max: 120 }).withMessage('Title must be between 1 and 120 characters.'),
+    body('message').trim().isLength({ min: 1, max: 5000 }).withMessage('Message must be between 1 and 5000 characters.'),
+  ],
+  async (req, res) => {
+    try {
+      const validationErrors = validationResult(req);
+      if (!validationErrors.isEmpty()) {
+        return res.status(400).json({ success: false, message: validationErrors.array()[0].msg });
+      }
+
+      const { user: adminUser, profile } = await verifyAdmin(req);
+      const recipientIds = [...new Set(req.body.recipientIds)];
+      const title = req.body.title.trim();
+      const message = req.body.message.trim();
+
+      const { data: profiles, error: profileError } = await supabaseAdmin
+        .from('users')
+        .select('id, email, role')
+        .in('id', recipientIds);
+
+      if (profileError) throw profileError;
+
+      const profilesById = new Map((profiles || []).map((recipient) => [recipient.id, recipient]));
+      const recipients = recipientIds.map((id) => profilesById.get(id));
+      if (recipients.some((recipient) => !recipient)) {
+        return res.status(400).json({ success: false, message: 'One or more selected users could not be found.' });
+      }
+      if (recipients.some((recipient) => recipient.role === 'admin')) {
+        return res.status(400).json({ success: false, message: 'Notifications can only be sent to regular users.' });
+      }
+      if (recipients.some((recipient) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient.email || ''))) {
+        return res.status(400).json({ success: false, message: 'One or more selected users do not have a valid email address.' });
+      }
+
+      const gmailUser = process.env.GMAIL_USER?.trim();
+      const gmailAppPassword = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, '');
+
+      const { data: createdNotifications, error: insertError } = await supabaseAdmin
+        .from('notifications')
+        .insert(recipients.map((recipient) => ({
+          user_id: recipient.id,
+          title,
+          message,
+          is_read: false,
+          email_sent: false,
+        })))
+        .select('id, user_id');
+
+      if (insertError) {
+        if (insertError.code === '42P01' || insertError.code === 'PGRST205') {
+          return res.status(503).json({
+            success: false,
+            message: 'Notifications are not set up yet. Run backend/supabase/contacts.sql in the Supabase SQL Editor.',
+          });
+        }
+        throw insertError;
+      }
+
+      const transporter = nodemailer.createTransport({
+        service: 'gmail',
+        auth: { user: gmailUser, pass: gmailAppPassword },
+      });
+
+      let emailsSent = 0;
+      let warning = '';
+      if (!gmailUser || !gmailAppPassword) {
+        warning = 'In-app notifications were created, but email is not configured on the backend.';
+      } else {
+        const transporter = nodemailer.createTransport({
+          service: 'gmail',
+          auth: { user: gmailUser, pass: gmailAppPassword },
+        });
+
+        try {
+          const [primaryRecipient, ...bccRecipients] = recipients;
+          const mailResult = await transporter.sendMail({
+            from: `Exam Saarthi Support <${gmailUser}>`,
+            to: primaryRecipient.email,
+            bcc: bccRecipients.map((recipient) => recipient.email),
+            replyTo: gmailUser,
+            subject: `Exam Saarthi: ${title}`,
+            text: `${title}\n\n${message}\n\nRegards,\nExam Saarthi Support`,
+          });
+          const acceptedEmails = new Set((mailResult.accepted || []).map((address) => (
+            normalizeEmail(typeof address === 'string' ? address : address?.address)
+          )));
+          const acceptedUserIds = recipients
+            .filter((recipient) => acceptedEmails.has(normalizeEmail(recipient.email)))
+            .map((recipient) => recipient.id);
+          emailsSent = acceptedUserIds.length;
+          if (emailsSent < recipients.length) {
+            warning = `The email provider accepted ${emailsSent} of ${recipients.length} recipient addresses.`;
+          }
+
+          const acceptedNotificationIds = (createdNotifications || [])
+            .filter((notification) => acceptedUserIds.includes(notification.user_id))
+            .map((notification) => notification.id);
+          if (acceptedNotificationIds.length > 0) {
+            const { error: emailStatusError } = await supabaseAdmin
+              .from('notifications')
+              .update({ email_sent: true })
+              .in('id', acceptedNotificationIds);
+            if (emailStatusError) {
+              console.error('❌ Notification emails sent but delivery status could not be saved:', emailStatusError.message);
+              warning = `${warning ? `${warning} ` : ''}Email delivery status could not be saved.`;
+            }
+          }
+        } catch (emailError) {
+          console.error('❌ Bulk notification email failed:', emailError.message);
+          warning = 'In-app notifications were created, but the email could not be sent.';
+        }
+      }
+
+      await logUserActivity(req, adminUser, 'notification_sent', profile.name, {
+        recipient_count: recipients.length,
+      });
+
+      return res.json({
+        success: true,
+        notificationsCreated: (createdNotifications || []).length,
+        emailsSent,
+        emailsFailed: recipients.length - emailsSent,
+        warning,
+      });
+    } catch (error) {
+      console.error('❌ Admin notification send failed:', error.message);
+      const status = ['Admin access required', 'Invalid token', 'Authorization token required'].includes(error.message) ? 403 : 500;
+      return res.status(status).json({ success: false, message: error.message || 'Unable to send notifications.' });
+    }
+  }
+);
 
 router.post('/admin/users', async (req, res) => {
   try {
@@ -839,6 +1068,160 @@ router.post('/admin/logs', async (req, res) => {
     return res.status(403).json({ success: false, message: error.message || 'Unable to fetch logs' });
   }
 });
+
+router.post('/admin/contacts/list', async (req, res) => {
+  try {
+    await verifyAdmin(req);
+
+    const { data, error } = await supabaseAdmin
+      .from('contacts')
+      .select('id, name, email, university, course, message, status, response, responded_at, created_at')
+      .order('created_at', { ascending: false })
+      .limit(500);
+
+    if (error) {
+      if (error.code === '42P01' || error.code === '42703') {
+        return res.status(503).json({
+          success: false,
+          message: 'Contact queries are not set up yet. Run backend/supabase/contacts.sql in the Supabase SQL Editor.',
+        });
+      }
+      throw error;
+    }
+
+    return res.json({ success: true, contacts: data || [] });
+  } catch (error) {
+    console.error('❌ Admin contact query lookup failed:', error.message);
+    const status = ['Admin access required', 'Invalid token', 'Authorization token required'].includes(error.message) ? 403 : 500;
+    return res.status(status).json({ success: false, message: error.message || 'Unable to load contact queries.' });
+  }
+});
+
+router.post(
+  '/admin/contacts/reply',
+  [
+    body('contactId')
+      .custom((value) => (
+        (typeof value === 'string' || typeof value === 'number')
+        && String(value).trim().length > 0
+        && String(value).trim().length <= 100
+      ))
+      .withMessage('Invalid contact query.'),
+    body('response').trim().isLength({ min: 1, max: 5000 }).withMessage('Reply must be between 1 and 5000 characters.'),
+  ],
+  async (req, res) => {
+    try {
+      const validationErrors = validationResult(req);
+      if (!validationErrors.isEmpty()) {
+        return res.status(400).json({ success: false, message: validationErrors.array()[0].msg });
+      }
+
+      const { user: adminUser, profile } = await verifyAdmin(req);
+      const contactId = String(req.body.contactId).trim();
+      const response = req.body.response.trim();
+      const gmailUser = process.env.GMAIL_USER?.trim();
+      const gmailAppPassword = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, '');
+
+      if (!gmailUser || !gmailAppPassword) {
+        return res.status(503).json({
+          success: false,
+          message: 'Email replies are not configured. Set GMAIL_USER and GMAIL_APP_PASSWORD on the backend.',
+        });
+      }
+
+      const { data: contact, error: contactError } = await supabaseAdmin
+        .from('contacts')
+        .select('id, name, email')
+        .eq('id', contactId)
+        .maybeSingle();
+
+      if (contactError) throw contactError;
+      if (!contact) return res.status(404).json({ success: false, message: 'Contact query not found.' });
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email || '')) {
+        return res.status(400).json({ success: false, message: 'This contact query has no valid reply email address.' });
+      }
+
+      const transporter = nodemailer.createTransport({
+        service: 'gmail',
+        auth: { user: gmailUser, pass: gmailAppPassword },
+      });
+
+      try {
+        await transporter.sendMail({
+          from: `Exam Saarthi Support <${gmailUser}>`,
+          to: contact.email,
+          replyTo: gmailUser,
+          subject: 'Response to your Exam Saarthi query',
+          text: `Hi ${contact.name || 'there'},\n\n${response}\n\nRegards,\nExam Saarthi Support`,
+        });
+      } catch (emailError) {
+        console.error('❌ Contact reply email failed:', emailError.message);
+        return res.status(502).json({ success: false, message: 'Unable to send the reply email. Check the backend email configuration and try again.' });
+      }
+
+      const respondedAt = new Date().toISOString();
+      const { data: updatedContact, error: updateError } = await supabaseAdmin
+        .from('contacts')
+        .update({ response, status: 'responded', responded_at: respondedAt })
+        .eq('id', contactId)
+        .select('id, name, email, university, course, message, status, response, responded_at, created_at')
+        .single();
+
+      if (updateError) {
+        console.error('❌ Reply email sent but contact response could not be saved:', updateError.message);
+        return res.status(500).json({
+          success: false,
+          message: 'Email was sent, but the reply could not be saved. Check the query before sending again.',
+        });
+      }
+
+      await logUserActivity(req, adminUser, 'contact_reply', profile.name, {
+        contact_id: contactId,
+        recipient: contact.email,
+      });
+
+      let notificationCreated = false;
+      let notificationWarning = '';
+      const { data: registeredUser, error: registeredUserError } = await supabaseAdmin
+        .from('users')
+        .select('id')
+        .ilike('email', contact.email)
+        .maybeSingle();
+
+      if (registeredUserError) {
+        console.error('❌ Contact reply sent but registered user lookup failed:', registeredUserError.message);
+        notificationWarning = 'The reply email was sent, but the in-app notification could not be created.';
+      } else if (registeredUser) {
+        const { error: notificationError } = await supabaseAdmin
+          .from('notifications')
+          .insert({
+            user_id: registeredUser.id,
+            title: 'Reply to your query',
+            message: response,
+            email_sent: true,
+          });
+
+        if (notificationError) {
+          console.error('❌ Contact reply sent but in-app notification failed:', notificationError.message);
+          notificationWarning = 'The reply email was sent, but the in-app notification could not be created.';
+        } else {
+          notificationCreated = true;
+        }
+      }
+
+      return res.json({
+        success: true,
+        contact: updatedContact,
+        notificationCreated,
+        notificationWarning,
+      });
+    } catch (error) {
+      console.error('❌ Contact reply failed:', error.message);
+      const status = ['Admin access required', 'Invalid token', 'Authorization token required'].includes(error.message) ? 403 : 500;
+      return res.status(status).json({ success: false, message: error.message || 'Unable to send contact reply.' });
+    }
+  }
+);
 
 router.post('/admin/papers/list', async (req, res) => {
   try {

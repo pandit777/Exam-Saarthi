@@ -25,6 +25,17 @@ function AdminDashboard() {
   const [usersError, setUsersError] = useState('');
   const [papers, setPapers] = useState([]);
   const [logs, setLogs] = useState([]);
+  const [contacts, setContacts] = useState([]);
+  const [contactsLoading, setContactsLoading] = useState(false);
+  const [contactsError, setContactsError] = useState('');
+  const [replyDrafts, setReplyDrafts] = useState({});
+  const [replySendingId, setReplySendingId] = useState('');
+  const [notificationMode, setNotificationMode] = useState('single');
+  const [singleNotificationRecipientId, setSingleNotificationRecipientId] = useState('');
+  const [selectedNotificationRecipientIds, setSelectedNotificationRecipientIds] = useState([]);
+  const [notificationTitle, setNotificationTitle] = useState('');
+  const [notificationMessage, setNotificationMessage] = useState('');
+  const [notificationSending, setNotificationSending] = useState(false);
   const [loadingData, setLoadingData] = useState(true);
   const [paperForm, setPaperForm] = useState(initialPaperForm);
   const [paperSaving, setPaperSaving] = useState(false);
@@ -87,6 +98,25 @@ function AdminDashboard() {
       setLoadingData(false);
     }
   };
+
+  const fetchContacts = async () => {
+    setContactsLoading(true);
+    setContactsError('');
+    try {
+      const response = await api.getAdminContacts();
+      setContacts(response.contacts || []);
+    } catch (error) {
+      setContactsError(error.message || 'Unable to load contact queries.');
+    } finally {
+      setContactsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isAdminUser && activeTab === 'queries') {
+      void fetchContacts();
+    }
+  }, [isAdminUser, activeTab]);
 
   const handleLogout = async () => {
     await logout();
@@ -178,6 +208,94 @@ function AdminDashboard() {
     }
   };
 
+  const handleContactReply = async (event, contact) => {
+    event.preventDefault();
+    const response = String(replyDrafts[contact.id] || '').trim();
+    if (!response) {
+      setFormMessage({ type: 'error', text: 'Write a reply before sending.' });
+      return;
+    }
+
+    setReplySendingId(contact.id);
+    setFormMessage({ type: '', text: '' });
+    try {
+      const result = await api.replyToContact(contact.id, response);
+      setContacts((currentContacts) => currentContacts.map((currentContact) => (
+        currentContact.id === contact.id ? result.contact : currentContact
+      )));
+      setReplyDrafts((currentDrafts) => ({ ...currentDrafts, [contact.id]: '' }));
+      const notificationStatus = result.notificationCreated
+        ? ' An in-app notification was also added.'
+        : result.notificationWarning || ' No registered account matched that email, so no in-app notification was added.';
+      setFormMessage({
+        type: result.notificationWarning ? 'error' : 'success',
+        text: `Reply emailed to ${contact.email}.${notificationStatus}`,
+      });
+    } catch (error) {
+      setFormMessage({ type: 'error', text: error.message || 'Unable to send reply.' });
+    } finally {
+      setReplySendingId('');
+    }
+  };
+
+  const notificationRecipients = users.filter((recipient) => (
+    recipient.role !== 'admin' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient.email || '')
+  ));
+
+  const handleSendAdminNotification = async (event) => {
+    event.preventDefault();
+    const recipientIds = notificationMode === 'single'
+      ? [singleNotificationRecipientId].filter(Boolean)
+      : selectedNotificationRecipientIds;
+
+    if (!recipientIds.length) {
+      setFormMessage({ type: 'error', text: 'Select at least one user to receive this notification.' });
+      return;
+    }
+    if (recipientIds.length > 500) {
+      setFormMessage({ type: 'error', text: 'A single email can include up to 500 users. Select a smaller group.' });
+      return;
+    }
+    if (!notificationTitle.trim() || !notificationMessage.trim()) {
+      setFormMessage({ type: 'error', text: 'Enter both a notification title and message.' });
+      return;
+    }
+
+    setNotificationSending(true);
+    setFormMessage({ type: '', text: '' });
+    try {
+      const result = await api.sendAdminNotification({
+        recipientIds,
+        title: notificationTitle.trim(),
+        message: notificationMessage.trim(),
+      });
+      const emailStatus = result.emailsFailed
+        ? ` Email sent to ${result.emailsSent} of ${result.notificationsCreated} users.`
+        : ` Email sent to all ${result.emailsSent} users.`;
+      setFormMessage({
+        type: result.emailsFailed || result.warning ? 'error' : 'success',
+        text: `In-app notification added for ${result.notificationsCreated} users.${emailStatus}${result.warning ? ` ${result.warning}` : ''}`,
+      });
+      setNotificationTitle('');
+      setNotificationMessage('');
+    } catch (error) {
+      setFormMessage({ type: 'error', text: error.message || 'Unable to send notifications.' });
+    } finally {
+      setNotificationSending(false);
+    }
+  };
+
+  const handleToggleNotificationRecipient = (recipientId, checked) => {
+    if (checked && selectedNotificationRecipientIds.length >= 500) {
+      setFormMessage({ type: 'error', text: 'A single email can include up to 500 users.' });
+      return;
+    }
+
+    setSelectedNotificationRecipientIds((currentIds) => (
+      checked ? [...currentIds, recipientId] : currentIds.filter((id) => id !== recipientId)
+    ));
+  };
+
   if (loading || loadingData) {
     return (
       <div className="admin-loading">
@@ -203,6 +321,12 @@ function AdminDashboard() {
           </button>
           <button className={activeTab === 'papers' ? 'active' : ''} onClick={() => setActiveTab('papers')}>
             <i className="fas fa-file-pdf"></i> Papers
+          </button>
+          <button className={activeTab === 'queries' ? 'active' : ''} onClick={() => setActiveTab('queries')}>
+            <i className="fas fa-inbox"></i> Queries
+          </button>
+          <button className={activeTab === 'notifications' ? 'active' : ''} onClick={() => setActiveTab('notifications')}>
+            <i className="fas fa-bell"></i> Notifications
           </button>
           <button className={activeTab === 'logs' ? 'active' : ''} onClick={() => setActiveTab('logs')}>
             <i className="fas fa-history"></i> User Logs
@@ -388,6 +512,235 @@ function AdminDashboard() {
                 </div>
               </div>
             </div>
+          )}
+
+          {activeTab === 'queries' && (
+            <section className="admin-section admin-query-section">
+              <div className="admin-query-toolbar">
+                <div>
+                  <h2>Contact Queries ({contacts.length})</h2>
+                  <p>Read student messages and send a reply by email.</p>
+                </div>
+                <button type="button" className="admin-secondary-btn" onClick={fetchContacts} disabled={contactsLoading}>
+                  <i className={`fas ${contactsLoading ? 'fa-spinner fa-spin' : 'fa-sync-alt'}`}></i>
+                  {contactsLoading ? 'Loading...' : 'Refresh'}
+                </button>
+              </div>
+
+              {contactsError && (
+                <div className="alert alert-error" role="alert">
+                  {contactsError}{' '}
+                  <button type="button" onClick={fetchContacts} disabled={contactsLoading}>Retry</button>
+                </div>
+              )}
+
+              {contactsLoading ? (
+                <div className="admin-loading">
+                  <div className="spinner"></div>
+                  <p>Loading contact queries...</p>
+                </div>
+              ) : contacts.length > 0 ? (
+                <div className="admin-query-list">
+                  {contacts.map((contact) => (
+                    <article className="admin-query-card" key={contact.id}>
+                      <div className="admin-query-heading">
+                        <div>
+                          <h3>{contact.name}</h3>
+                          <a href={`mailto:${contact.email}`}>{contact.email}</a>
+                        </div>
+                        <span className={`badge-status ${contact.status === 'responded' ? 'active' : 'inactive'}`}>
+                          {contact.status === 'responded' ? 'Responded' : 'New'}
+                        </span>
+                      </div>
+
+                      <div className="admin-query-meta">
+                        <span>{contact.university}</span>
+                        {contact.course && <span>{contact.course}</span>}
+                        <time dateTime={contact.created_at}>
+                          {contact.created_at ? new Date(contact.created_at).toLocaleString() : 'Date unavailable'}
+                        </time>
+                      </div>
+
+                      <p className="admin-query-message">{contact.message}</p>
+
+                      {contact.response && (
+                        <div className="admin-query-sent-response">
+                          <strong>Last emailed response</strong>
+                          <p>{contact.response}</p>
+                          {contact.responded_at && (
+                            <time dateTime={contact.responded_at}>
+                              Sent {new Date(contact.responded_at).toLocaleString()}
+                            </time>
+                          )}
+                        </div>
+                      )}
+
+                      <form className="admin-query-reply" onSubmit={(event) => handleContactReply(event, contact)}>
+                        <label htmlFor={`contact-reply-${contact.id}`}>
+                          {contact.response ? 'Send another reply' : 'Write a reply'}
+                        </label>
+                        <textarea
+                          id={`contact-reply-${contact.id}`}
+                          value={replyDrafts[contact.id] || ''}
+                          onChange={(event) => setReplyDrafts((currentDrafts) => ({
+                            ...currentDrafts,
+                            [contact.id]: event.target.value,
+                          }))}
+                          placeholder="Type your response to the student..."
+                          rows={4}
+                          maxLength={5000}
+                          required
+                          disabled={replySendingId === contact.id}
+                        />
+                        <button type="submit" className="admin-primary-btn" disabled={replySendingId === contact.id}>
+                          {replySendingId === contact.id ? (
+                            <><i className="fas fa-spinner fa-spin"></i> Sending...</>
+                          ) : (
+                            <><i className="fas fa-paper-plane"></i> Send email reply</>
+                          )}
+                        </button>
+                      </form>
+                    </article>
+                  ))}
+                </div>
+              ) : !contactsError ? (
+                <div className="empty-state">
+                  <i className="fas fa-inbox"></i>
+                  <p>No contact queries yet.</p>
+                </div>
+              ) : null}
+            </section>
+          )}
+
+          {activeTab === 'notifications' && (
+            <section className="admin-section admin-notification-section">
+              <div className="admin-query-toolbar">
+                <div>
+                  <h2>Send a notification</h2>
+                  <p>The message appears in recipients’ notification bell and is emailed to them.</p>
+                </div>
+              </div>
+
+              {usersError ? (
+                <div className="alert alert-error" role="alert">
+                  Load the user list before sending a notification.
+                </div>
+              ) : notificationRecipients.length === 0 ? (
+                <div className="empty-state">
+                  <i className="fas fa-users"></i>
+                  <p>No registered users with valid email addresses were found.</p>
+                </div>
+              ) : (
+                <form className="admin-notification-form" onSubmit={handleSendAdminNotification}>
+                  <div className="admin-notification-modes" role="radiogroup" aria-label="Recipient type">
+                    <label>
+                      <input
+                        type="radio"
+                        name="notificationMode"
+                        value="single"
+                        checked={notificationMode === 'single'}
+                        onChange={() => setNotificationMode('single')}
+                      />
+                      One user
+                    </label>
+                    <label>
+                      <input
+                        type="radio"
+                        name="notificationMode"
+                        value="multiple"
+                        checked={notificationMode === 'multiple'}
+                        onChange={() => setNotificationMode('multiple')}
+                      />
+                      Multiple users
+                    </label>
+                  </div>
+
+                  {notificationMode === 'single' ? (
+                    <label className="admin-notification-field">
+                      Recipient
+                      <select
+                        value={singleNotificationRecipientId}
+                        onChange={(event) => setSingleNotificationRecipientId(event.target.value)}
+                        required
+                      >
+                        <option value="">Select a user</option>
+                        {notificationRecipients.map((recipient) => (
+                          <option key={recipient.id} value={recipient.id}>
+                            {recipient.name || recipient.email} ({recipient.email})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : (
+                    <div className="admin-notification-recipient-picker">
+                      <div className="admin-notification-recipient-heading">
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={notificationRecipients.length > 0 && selectedNotificationRecipientIds.length === notificationRecipients.length}
+                            onChange={(event) => {
+                              if (event.target.checked && notificationRecipients.length > 500) {
+                                setFormMessage({ type: 'error', text: 'There are more than 500 users. Select up to 500 recipients per email.' });
+                                return;
+                              }
+                              setSelectedNotificationRecipientIds(
+                                event.target.checked ? notificationRecipients.map((recipient) => recipient.id) : []
+                              );
+                            }}
+                          />
+                          Select all ({notificationRecipients.length})
+                        </label>
+                        <span>{selectedNotificationRecipientIds.length} selected · max 500 per email</span>
+                      </div>
+                      <div className="admin-notification-recipient-list">
+                        {notificationRecipients.map((recipient) => (
+                          <label key={recipient.id} className="admin-notification-recipient">
+                            <input
+                              type="checkbox"
+                              checked={selectedNotificationRecipientIds.includes(recipient.id)}
+                              onChange={(event) => handleToggleNotificationRecipient(recipient.id, event.target.checked)}
+                            />
+                            <span>{recipient.name || recipient.email}</span>
+                            <small>{recipient.email}</small>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <label className="admin-notification-field">
+                    Title
+                    <input
+                      type="text"
+                      value={notificationTitle}
+                      onChange={(event) => setNotificationTitle(event.target.value)}
+                      maxLength={120}
+                      placeholder="Important update"
+                      required
+                    />
+                  </label>
+                  <label className="admin-notification-field">
+                    Message
+                    <textarea
+                      value={notificationMessage}
+                      onChange={(event) => setNotificationMessage(event.target.value)}
+                      maxLength={5000}
+                      rows={5}
+                      placeholder="Write the message to send to selected users..."
+                      required
+                    />
+                  </label>
+                  <p className="admin-notification-limit">Messages are delivered to up to 500 users per send. Recipients' email addresses are kept private.</p>
+                  <button type="submit" className="admin-primary-btn" disabled={notificationSending}>
+                    {notificationSending ? (
+                      <><i className="fas fa-spinner fa-spin"></i> Sending...</>
+                    ) : (
+                      <><i className="fas fa-paper-plane"></i> Send notification and email</>
+                    )}
+                  </button>
+                </form>
+              )}
+            </section>
           )}
 
           {activeTab === 'logs' && (
