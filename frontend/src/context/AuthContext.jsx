@@ -130,7 +130,11 @@ export const AuthProvider = ({ children }) => {
       } catch (error) {
         if (
           session.user.app_metadata?.provider === 'google'
-          && (error.message?.includes('Only Gmail') || error.message?.includes('must match the Gmail'))
+          && (
+            error.message?.includes('Only Gmail')
+            || error.message?.includes('must match the Gmail')
+            || error.message?.includes('Admins must sign in through the admin portal')
+          )
         ) {
           sessionSyncToken.current = null;
           setAuthToken(null);

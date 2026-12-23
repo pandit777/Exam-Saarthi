@@ -1,5 +1,6 @@
 import React, { createContext, useState, useContext, useEffect, useRef } from 'react';
 import { supabase } from '../utils/supabase';
+import { api } from '../utils/api';
 
 const AdminContext = createContext();
 
@@ -17,9 +18,7 @@ export const AdminProvider = ({ children }) => {
   useEffect(() => {
     const checkAdmin = async (session) => {
       const currentRequest = ++requestId.current;
-      const userId = session?.user?.id;
-
-      if (!userId) {
+      if (!session?.access_token) {
         if (currentRequest === requestId.current) {
           setIsAdminUser(false);
           setLoading(false);
@@ -29,14 +28,9 @@ export const AdminProvider = ({ children }) => {
 
       setLoading(true);
       try {
-        const { data, error } = await supabase
-          .from('users')
-          .select('role')
-          .eq('id', userId)
-          .maybeSingle();
-
-        if (currentRequest === requestId.current) setIsAdminUser(!error && data?.role === 'admin');
-      } catch (err) {
+        await api.verifyAdminSession(session.access_token);
+        if (currentRequest === requestId.current) setIsAdminUser(true);
+      } catch {
         if (currentRequest === requestId.current) setIsAdminUser(false);
       } finally {
         if (currentRequest === requestId.current) setLoading(false);

@@ -111,6 +111,7 @@ const generalLimiter = rateLimit({
 app.use('/api/', generalLimiter);
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
+app.use('/api/auth/admin/login', authLimiter);
 
 // =====================================================
 // ROUTES
