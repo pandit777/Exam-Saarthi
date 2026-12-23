@@ -541,11 +541,17 @@ router.post(
           message: mailError.message,
           durationMs: Date.now() - emailStartedAt,
         });
+        const emailErrorMessages = {
+          EAUTH: 'Gmail rejected the sender credentials. Check GMAIL_USER and create a fresh Google App Password for GMAIL_APP_PASSWORD.',
+          ECONNECTION: 'The backend could not connect to Gmail SMTP. The hosting provider may block SMTP; use an email provider HTTP API.',
+          ETIMEDOUT: 'The Gmail SMTP connection timed out. The hosting provider may block SMTP; use an email provider HTTP API.',
+          ESOCKET: 'The Gmail SMTP connection failed. Check backend network access or use an email provider HTTP API.',
+          EENVELOPE: 'The email provider rejected the sender or admin email address. Check the configured email addresses.',
+        };
         return res.status(503).json({
           success: false,
-          message: mailError.code === 'ETIMEDOUT' || mailError.code === 'ESOCKET'
-            ? 'Email delivery timed out. Check the backend email provider settings and try again.'
-            : 'Unable to send the verification code. Please try again later.',
+          message: emailErrorMessages[mailError.code]
+            || 'Unable to send the verification code. Check the backend logs or email provider settings.',
         });
       }
 
