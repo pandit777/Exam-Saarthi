@@ -9,17 +9,6 @@ import { requireAuth } from '../middleware/authMiddleware.js';
 const router = express.Router();
 const isGmailAddress = (email) => email.trim().toLowerCase().endsWith('@gmail.com');
 const normalizeEmail = (email) => String(email ?? '').trim().toLowerCase();
-const adminSessionExpiryMs = 12 * 60 * 60 * 1000;
-const getSupabaseSessionId = (accessToken) => {
-  try {
-    const encodedPayload = accessToken.split('.')[1]?.replace(/-/g, '+').replace(/_/g, '/');
-    if (!encodedPayload) return null;
-    const payload = JSON.parse(Buffer.from(encodedPayload, 'base64').toString('utf8'));
-    return typeof payload.session_id === 'string' ? payload.session_id : null;
-  } catch {
-    return null;
-  }
-};
 const createRequestAuthClient = () => createClient(
   process.env.SUPABASE_URL,
   process.env.SUPABASE_ANON_KEY,
@@ -449,160 +438,6 @@ router.post(
 // LOGIN
 // =====================================================
 router.post(
-  '/admin/login',
-  [
-    body('email').trim().isEmail().normalizeEmail().custom(isGmailAddress).withMessage('Only Gmail addresses are allowed'),
-    body('password').notEmpty(),
-  ],
-  async (req, res) => {
-    try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ success: false, message: errors.array()[0].msg });
-      }
-
-      const email = normalizeEmail(req.body.email);
-      const requestAuth = createRequestAuthClient();
-      const { data: authData, error: authError } = await requestAuth.auth.signInWithPassword({
-        email,
-        password: req.body.password,
-      });
-
-      if (authError || !authData.user) {
-        return res.status(401).json({ success: false, message: 'Invalid email or password.' });
-      }
-
-      const { data: profile, error: profileError } = await supabaseAdmin
-        .from('users')
-        .select('role')
-        .eq('id', authData.user.id)
-        .maybeSingle();
-
-      if (profileError) throw profileError;
-      if (profile?.role !== 'admin') {
-        return res.status(403).json({ success: false, message: 'Admin access required.' });
-      }
-
-      const { error: otpError } = await requestAuth.auth.signInWithOtp({
-        email,
-        options: { shouldCreateUser: false },
-      });
-
-      if (otpError) {
-        console.error('❌ Supabase admin OTP send failed:', {
-          code: otpError.code,
-          status: otpError.status,
-          message: otpError.message,
-        });
-        const status = otpError.status === 429 ? 429 : 502;
-        return res.status(status).json({
-          success: false,
-          message: 'Supabase could not send the verification code. Check Supabase Auth email settings and rate limits.',
-        });
-      }
-
-      return res.json({ success: true, message: 'Verification code sent to your admin email.' });
-    } catch (error) {
-      console.error('❌ Admin login OTP error:', error.message);
-      return res.status(500).json({ success: false, message: 'Unable to start admin login. Please try again later.' });
-    }
-  }
-);
-
-router.post(
-  '/admin/login/verify',
-  [
-    body('email').trim().isEmail().normalizeEmail().custom(isGmailAddress).withMessage('Only Gmail addresses are allowed'),
-    body('otp').matches(/^\d{6}$/).withMessage('Enter the 6-digit verification code.'),
-  ],
-  async (req, res) => {
-    try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        return res.status(400).json({ success: false, message: errors.array()[0].msg });
-      }
-
-      const email = normalizeEmail(req.body.email);
-      const requestAuth = createRequestAuthClient();
-      const { data: authData, error: authError } = await requestAuth.auth.verifyOtp({
-        email,
-        token: req.body.otp,
-        type: 'email',
-      });
-
-      if (authError || !authData.user || !authData.session) {
-        if (authError) {
-          console.error('❌ Supabase admin OTP verification failed:', {
-            code: authError.code,
-            status: authError.status,
-            message: authError.message,
-          });
-        }
-        const status = authError?.status === 429
-          ? 429
-          : authError?.status >= 500 ? 502 : 401;
-        return res.status(status).json({
-          success: false,
-          message: status === 401
-            ? 'Invalid or expired verification code. Request a new code and try again.'
-            : 'Supabase could not verify the code right now. Please try again.',
-        });
-      }
-
-      const { data: profile, error: profileError } = await supabaseAdmin
-        .from('users')
-        .select('*')
-        .eq('id', authData.user.id)
-        .maybeSingle();
-
-      if (profileError) throw profileError;
-      if (profile?.role !== 'admin') {
-        return res.status(403).json({ success: false, message: 'Admin access required.' });
-      }
-
-      const sessionId = getSupabaseSessionId(authData.session.access_token);
-      if (!sessionId) throw new Error('Supabase admin session ID is missing.');
-
-      const { error: sessionError } = await supabaseAdmin
-        .from('admin_2fa_sessions')
-        .upsert({
-          session_id: sessionId,
-          user_id: authData.user.id,
-          expires_at: new Date(Date.now() + adminSessionExpiryMs).toISOString(),
-        }, { onConflict: 'session_id' });
-
-      if (sessionError) throw sessionError;
-
-      await updateLastLogin(authData.user.id);
-      await logUserActivity(req, authData.user, 'login', profile.name, { source: 'email_2fa' });
-
-      return res.json({
-        success: true,
-        message: 'Admin login successful.',
-        user: {
-          id: authData.user.id,
-          email: authData.user.email,
-          name: profile.name || authData.user.user_metadata?.full_name,
-          mobile: profile.mobile,
-          university: profile.university,
-          course: profile.course,
-          role: 'admin',
-          avatar_url: profile.avatar_url,
-        },
-        session: {
-          access_token: authData.session.access_token,
-          refresh_token: authData.session.refresh_token,
-          expires_at: authData.session.expires_at,
-        },
-      });
-    } catch (error) {
-      console.error('❌ Admin login verification error:', error.message);
-      return res.status(500).json({ success: false, message: 'Unable to verify admin login. Please try again later.' });
-    }
-  }
-);
-
-router.post(
   '/login',
   [
     body('email')
@@ -625,20 +460,6 @@ router.post(
 
       const { email, password } = req.body;
       console.log('🔐 Login attempt:', email);
-
-      const { data: knownProfile, error: knownProfileError } = await supabaseAdmin
-        .from('users')
-        .select('role')
-        .ilike('email', normalizeEmail(email))
-        .maybeSingle();
-
-      if (knownProfileError) throw knownProfileError;
-      if (knownProfile?.role === 'admin') {
-        return res.status(403).json({
-          success: false,
-          message: 'Admins must sign in through the admin portal and verify their email code.',
-        });
-      }
 
       const { data, error } = await supabase.auth.signInWithPassword({
         email: email.toLowerCase(),
@@ -794,12 +615,6 @@ router.post('/oauth-callback', async (req, res) => {
     if (profileLookupError) throw profileLookupError;
 
     let profile = existingProfile;
-    if (existingProfile?.role === 'admin') {
-      return res.status(403).json({
-        success: false,
-        message: 'Admins must sign in through the admin portal and verify their email code.',
-      });
-    }
 
     // Create if not exists
     if (!existingProfile) {
@@ -893,18 +708,6 @@ router.post('/logout', async (req, res) => {
     if (error) {
       console.error('❌ Logout error:', error.message);
       return res.status(500).json({ success: false, message: 'Unable to log out' });
-    }
-
-    const sessionId = getSupabaseSessionId(token);
-    if (sessionId) {
-      const { error: sessionError } = await supabaseAdmin
-        .from('admin_2fa_sessions')
-        .delete()
-        .eq('session_id', sessionId);
-      if (sessionError) {
-        console.error('❌ Admin session cleanup failed:', sessionError.message);
-        return res.status(500).json({ success: false, message: 'Unable to complete logout' });
-      }
     }
 
     if (user) await logUserActivity(req, user, 'logout', user.user_metadata?.full_name);
@@ -1321,38 +1124,8 @@ const verifyAdmin = async (req) => {
     throw new Error('Admin access required');
   }
 
-  const sessionId = getSupabaseSessionId(token);
-  if (!sessionId) {
-    throw new Error('Admin email verification required');
-  }
-
-  const { data: verifiedSession, error: sessionError } = await supabaseAdmin
-    .from('admin_2fa_sessions')
-    .select('session_id')
-    .eq('session_id', sessionId)
-    .eq('user_id', user.id)
-    .gt('expires_at', new Date().toISOString())
-    .maybeSingle();
-
-  if (sessionError) throw sessionError;
-  if (!verifiedSession) {
-    throw new Error('Admin email verification required');
-  }
-
   return { user, profile };
 };
-
-router.get('/admin/session', async (req, res) => {
-  try {
-    const { user, profile } = await verifyAdmin(req);
-    return res.json({
-      success: true,
-      user: { id: user.id, email: user.email, name: profile.name, role: 'admin' },
-    });
-  } catch (error) {
-    return res.status(403).json({ success: false, message: error.message });
-  }
-});
 
 router.post(
   '/admin/notifications',

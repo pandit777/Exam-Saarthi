@@ -115,40 +115,6 @@ export const api = {
     return data;
   },
 
-  startAdminLogin: async (email, password) => {
-    const res = await fetch(`${API_URL}/auth/admin/login`, {
-      method: 'POST',
-      credentials: 'omit',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
-    const data = await safeJson(res);
-    if (!res.ok) throw new Error(data.message || 'Unable to start admin login');
-    return data;
-  },
-
-  verifyAdminLogin: async (email, otp) => {
-    const res = await fetch(`${API_URL}/auth/admin/login/verify`, {
-      method: 'POST',
-      credentials: 'omit',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, otp }),
-    });
-    const data = await safeJson(res);
-    if (!res.ok) throw new Error(data.message || 'Admin verification failed');
-    return data;
-  },
-
-  verifyAdminSession: async (accessToken) => {
-    const res = await fetch(`${API_URL}/auth/admin/session`, {
-      credentials: 'omit',
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    const data = await safeJson(res);
-    if (!res.ok) throw new Error(data.message || 'Admin verification required');
-    return data;
-  },
-
   // ===== GOOGLE - Get OAuth URL =====
   getGoogleUrl: async () => {
     const res = await fetch(`${API_URL}/auth/google`, {
