@@ -16,4 +16,4 @@ Each successful paper upload also creates an in-app notification and sends a BCC
 
 ## Admin two-factor login
 
-Run `supabase/admin_2fa.sql` in the Supabase SQL Editor. Admin login now requires the account password and a six-digit code sent to the admin's Gmail address. Configure `GMAIL_USER` and `GMAIL_APP_PASSWORD` on the backend web service; codes expire after five minutes, and verified admin sessions expire after 12 hours.
+Run `supabase/admin_2fa.sql` in the Supabase SQL Editor. Admin login now requires the account password and a six-digit code sent using Supabase Auth email OTP. Configure the email provider and OTP template under Supabase Authentication settings; the template must include `{{ .Token }}`, and set the OTP expiry to 300 seconds. Supabase's default email service has delivery and rate limits, so configure a production email provider in Supabase for reliable delivery. Admin OTP delivery no longer uses the backend's `GMAIL_USER` or `GMAIL_APP_PASSWORD`; verified admin sessions expire after 12 hours.

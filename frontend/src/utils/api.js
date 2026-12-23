@@ -127,12 +127,12 @@ export const api = {
     return data;
   },
 
-  verifyAdminLogin: async (email, password, otp) => {
+  verifyAdminLogin: async (email, otp) => {
     const res = await fetch(`${API_URL}/auth/admin/login/verify`, {
       method: 'POST',
       credentials: 'omit',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password, otp }),
+      body: JSON.stringify({ email, otp }),
     });
     const data = await safeJson(res);
     if (!res.ok) throw new Error(data.message || 'Admin verification failed');

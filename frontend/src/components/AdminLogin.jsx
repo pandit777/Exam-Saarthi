@@ -40,7 +40,7 @@ function AdminLogin() {
         setOtpSent(true);
         setMessage(response.message);
       } else {
-        const response = await api.verifyAdminLogin(cleanEmail, password, otp.trim());
+        const response = await api.verifyAdminLogin(cleanEmail, otp.trim());
         const { error: sessionError } = await supabase.auth.setSession({
           access_token: response.session.access_token,
           refresh_token: response.session.refresh_token,

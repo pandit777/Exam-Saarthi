@@ -1,7 +1,6 @@
 import express from 'express';
 import { createClient } from '@supabase/supabase-js';
 import nodemailer from 'nodemailer';
-import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { FRONTEND_URL } from '../utils/frontendConfig.js';
 import { body, validationResult } from 'express-validator';
 import { AVATAR_BUCKET, supabase, supabaseAdmin } from '../utils/supabase.js';
@@ -10,27 +9,7 @@ import { requireAuth } from '../middleware/authMiddleware.js';
 const router = express.Router();
 const isGmailAddress = (email) => email.trim().toLowerCase().endsWith('@gmail.com');
 const normalizeEmail = (email) => String(email ?? '').trim().toLowerCase();
-const adminOtpExpiryMs = 5 * 60 * 1000;
 const adminSessionExpiryMs = 12 * 60 * 60 * 1000;
-let adminOtpTransporter = null;
-const hashAdminOtp = (email, otp) => createHmac('sha256', process.env.SUPABASE_SERVICE_ROLE_KEY)
-  .update(`${email}:${otp}`)
-  .digest('hex');
-const getAdminOtpTransporter = (gmailUser, gmailAppPassword) => {
-  if (!adminOtpTransporter) {
-    adminOtpTransporter = nodemailer.createTransport({
-      service: 'gmail',
-      pool: true,
-      maxConnections: 1,
-      maxMessages: 100,
-      connectionTimeout: 10_000,
-      greetingTimeout: 10_000,
-      socketTimeout: 20_000,
-      auth: { user: gmailUser, pass: gmailAppPassword },
-    });
-  }
-  return adminOtpTransporter;
-};
 const getSupabaseSessionId = (accessToken) => {
   try {
     const encodedPayload = accessToken.split('.')[1]?.replace(/-/g, '+').replace(/_/g, '/');
@@ -504,83 +483,24 @@ router.post(
         return res.status(403).json({ success: false, message: 'Admin access required.' });
       }
 
-      const gmailUser = process.env.GMAIL_USER?.trim();
-      const gmailAppPassword = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, '');
-      if (!gmailUser || !gmailAppPassword) {
-        return res.status(503).json({ success: false, message: 'Admin email verification is not configured. Contact support.' });
-      }
+      const { error: otpError } = await requestAuth.auth.signInWithOtp({
+        email,
+        options: { shouldCreateUser: false },
+      });
 
-      const otp = String(randomInt(100000, 1000000));
-      const otpHash = hashAdminOtp(email, otp);
-      const { error: challengeError } = await supabaseAdmin
-        .from('admin_login_otps')
-        .upsert({
-          email,
-          otp_hash: otpHash,
-          expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-        }, { onConflict: 'email' });
-
-      if (challengeError) throw challengeError;
-
-      const emailStartedAt = Date.now();
-      try {
-        await getAdminOtpTransporter(gmailUser, gmailAppPassword).sendMail({
-          from: `"Exam Saarthi Admin" <${gmailUser}>`,
-          to: email,
-          subject: 'Your Exam Saarthi admin login code',
-          text: `Your admin login verification code is ${otp}. It expires in 5 minutes. If you did not request this, secure your account immediately.`,
+      if (otpError) {
+        console.error('❌ Supabase admin OTP send failed:', {
+          code: otpError.code,
+          status: otpError.status,
+          message: otpError.message,
         });
-      } catch (mailError) {
-        await supabaseAdmin
-          .from('admin_login_otps')
-          .delete()
-          .eq('email', email)
-          .eq('otp_hash', otpHash);
-        console.error('❌ Admin login OTP email failed:', {
-          code: mailError.code || 'UNKNOWN',
-          message: mailError.message,
-          durationMs: Date.now() - emailStartedAt,
-        });
-        const emailErrorMessages = {
-          EAUTH: 'Gmail rejected the sender credentials. Check GMAIL_USER and create a fresh Google App Password for GMAIL_APP_PASSWORD.',
-          ECONNECTION: 'The backend could not connect to Gmail SMTP. The hosting provider may block SMTP; use an email provider HTTP API.',
-          ETIMEDOUT: 'The Gmail SMTP connection timed out. The hosting provider may block SMTP; use an email provider HTTP API.',
-          ESOCKET: 'The Gmail SMTP connection failed. Check backend network access or use an email provider HTTP API.',
-          EENVELOPE: 'The email provider rejected the sender or admin email address. Check the configured email addresses.',
-        };
-        return res.status(503).json({
+        const status = otpError.status === 429 ? 429 : 502;
+        return res.status(status).json({
           success: false,
-          message: emailErrorMessages[mailError.code]
-            || 'Unable to send the verification code. Check the backend logs or email provider settings.',
+          message: 'Supabase could not send the verification code. Check Supabase Auth email settings and rate limits.',
         });
       }
 
-      const { data: updatedChallenge, error: expiryError } = await supabaseAdmin
-        .from('admin_login_otps')
-        .update({ expires_at: new Date(Date.now() + adminOtpExpiryMs).toISOString() })
-        .eq('email', email)
-        .eq('otp_hash', otpHash)
-        .select('email')
-        .maybeSingle();
-
-      if (expiryError) {
-        console.error('❌ Admin OTP was emailed but its expiry could not be updated:', expiryError.message);
-        const { error: cleanupError } = await supabaseAdmin
-          .from('admin_login_otps')
-          .delete()
-          .eq('email', email)
-          .eq('otp_hash', otpHash);
-        if (cleanupError) {
-          console.error('❌ Admin OTP cleanup failed:', cleanupError.message);
-        }
-        return res.status(500).json({ success: false, message: 'The code could not be activated. Please request a new one.' });
-      }
-
-      if (!updatedChallenge) {
-        return res.status(409).json({ success: false, message: 'A newer verification code was requested. Use the latest code in your email.' });
-      }
-
-      console.info(`✅ Admin login OTP accepted by email provider in ${Date.now() - emailStartedAt}ms.`);
       return res.json({ success: true, message: 'Verification code sent to your admin email.' });
     } catch (error) {
       console.error('❌ Admin login OTP error:', error.message);
@@ -593,7 +513,6 @@ router.post(
   '/admin/login/verify',
   [
     body('email').trim().isEmail().normalizeEmail().custom(isGmailAddress).withMessage('Only Gmail addresses are allowed'),
-    body('password').notEmpty(),
     body('otp').matches(/^\d{6}$/).withMessage('Enter the 6-digit verification code.'),
   ],
   async (req, res) => {
@@ -604,44 +523,30 @@ router.post(
       }
 
       const email = normalizeEmail(req.body.email);
-      const submittedHash = hashAdminOtp(email, req.body.otp);
-      const { data: challenge, error: challengeError } = await supabaseAdmin
-        .from('admin_login_otps')
-        .select('otp_hash')
-        .eq('email', email)
-        .gt('expires_at', new Date().toISOString())
-        .maybeSingle();
-
-      if (challengeError) throw challengeError;
-      const storedHash = challenge?.otp_hash;
-      const otpIsValid = typeof storedHash === 'string'
-        && timingSafeEqual(Buffer.from(storedHash, 'hex'), Buffer.from(submittedHash, 'hex'));
-      if (!otpIsValid) {
-        return res.status(401).json({ success: false, message: 'Invalid or expired verification code.' });
-      }
-
-      const { data: consumedChallenge, error: consumeError } = await supabaseAdmin
-        .from('admin_login_otps')
-        .delete()
-        .eq('email', email)
-        .eq('otp_hash', storedHash)
-        .gt('expires_at', new Date().toISOString())
-        .select('email')
-        .maybeSingle();
-
-      if (consumeError) throw consumeError;
-      if (!consumedChallenge) {
-        return res.status(401).json({ success: false, message: 'Invalid or expired verification code.' });
-      }
-
       const requestAuth = createRequestAuthClient();
-      const { data: authData, error: authError } = await requestAuth.auth.signInWithPassword({
+      const { data: authData, error: authError } = await requestAuth.auth.verifyOtp({
         email,
-        password: req.body.password,
+        token: req.body.otp,
+        type: 'email',
       });
 
       if (authError || !authData.user || !authData.session) {
-        return res.status(401).json({ success: false, message: 'Invalid email or password.' });
+        if (authError) {
+          console.error('❌ Supabase admin OTP verification failed:', {
+            code: authError.code,
+            status: authError.status,
+            message: authError.message,
+          });
+        }
+        const status = authError?.status === 429
+          ? 429
+          : authError?.status >= 500 ? 502 : 401;
+        return res.status(status).json({
+          success: false,
+          message: status === 401
+            ? 'Invalid or expired verification code. Request a new code and try again.'
+            : 'Supabase could not verify the code right now. Please try again.',
+        });
       }
 
       const { data: profile, error: profileError } = await supabaseAdmin
