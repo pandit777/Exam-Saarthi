@@ -12,9 +12,25 @@ const isGmailAddress = (email) => email.trim().toLowerCase().endsWith('@gmail.co
 const normalizeEmail = (email) => String(email ?? '').trim().toLowerCase();
 const adminOtpExpiryMs = 5 * 60 * 1000;
 const adminSessionExpiryMs = 12 * 60 * 60 * 1000;
+let adminOtpTransporter = null;
 const hashAdminOtp = (email, otp) => createHmac('sha256', process.env.SUPABASE_SERVICE_ROLE_KEY)
   .update(`${email}:${otp}`)
   .digest('hex');
+const getAdminOtpTransporter = (gmailUser, gmailAppPassword) => {
+  if (!adminOtpTransporter) {
+    adminOtpTransporter = nodemailer.createTransport({
+      service: 'gmail',
+      pool: true,
+      maxConnections: 1,
+      maxMessages: 100,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
+      auth: { user: gmailUser, pass: gmailAppPassword },
+    });
+  }
+  return adminOtpTransporter;
+};
 const getSupabaseSessionId = (accessToken) => {
   try {
     const encodedPayload = accessToken.split('.')[1]?.replace(/-/g, '+').replace(/_/g, '/');
@@ -495,34 +511,70 @@ router.post(
       }
 
       const otp = String(randomInt(100000, 1000000));
+      const otpHash = hashAdminOtp(email, otp);
       const { error: challengeError } = await supabaseAdmin
         .from('admin_login_otps')
         .upsert({
           email,
-          otp_hash: hashAdminOtp(email, otp),
-          expires_at: new Date(Date.now() + adminOtpExpiryMs).toISOString(),
+          otp_hash: otpHash,
+          expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
         }, { onConflict: 'email' });
 
       if (challengeError) throw challengeError;
 
-      const transporter = nodemailer.createTransport({
-        service: 'gmail',
-        auth: { user: gmailUser, pass: gmailAppPassword },
-      });
-
+      const emailStartedAt = Date.now();
       try {
-        await transporter.sendMail({
+        await getAdminOtpTransporter(gmailUser, gmailAppPassword).sendMail({
           from: `"Exam Saarthi Admin" <${gmailUser}>`,
           to: email,
           subject: 'Your Exam Saarthi admin login code',
           text: `Your admin login verification code is ${otp}. It expires in 5 minutes. If you did not request this, secure your account immediately.`,
         });
       } catch (mailError) {
-        await supabaseAdmin.from('admin_login_otps').delete().eq('email', email);
-        console.error('❌ Admin login OTP email failed:', mailError.message);
-        return res.status(503).json({ success: false, message: 'Unable to send the verification code. Please try again later.' });
+        await supabaseAdmin
+          .from('admin_login_otps')
+          .delete()
+          .eq('email', email)
+          .eq('otp_hash', otpHash);
+        console.error('❌ Admin login OTP email failed:', {
+          code: mailError.code || 'UNKNOWN',
+          message: mailError.message,
+          durationMs: Date.now() - emailStartedAt,
+        });
+        return res.status(503).json({
+          success: false,
+          message: mailError.code === 'ETIMEDOUT' || mailError.code === 'ESOCKET'
+            ? 'Email delivery timed out. Check the backend email provider settings and try again.'
+            : 'Unable to send the verification code. Please try again later.',
+        });
       }
 
+      const { data: updatedChallenge, error: expiryError } = await supabaseAdmin
+        .from('admin_login_otps')
+        .update({ expires_at: new Date(Date.now() + adminOtpExpiryMs).toISOString() })
+        .eq('email', email)
+        .eq('otp_hash', otpHash)
+        .select('email')
+        .maybeSingle();
+
+      if (expiryError) {
+        console.error('❌ Admin OTP was emailed but its expiry could not be updated:', expiryError.message);
+        const { error: cleanupError } = await supabaseAdmin
+          .from('admin_login_otps')
+          .delete()
+          .eq('email', email)
+          .eq('otp_hash', otpHash);
+        if (cleanupError) {
+          console.error('❌ Admin OTP cleanup failed:', cleanupError.message);
+        }
+        return res.status(500).json({ success: false, message: 'The code could not be activated. Please request a new one.' });
+      }
+
+      if (!updatedChallenge) {
+        return res.status(409).json({ success: false, message: 'A newer verification code was requested. Use the latest code in your email.' });
+      }
+
+      console.info(`✅ Admin login OTP accepted by email provider in ${Date.now() - emailStartedAt}ms.`);
       return res.json({ success: true, message: 'Verification code sent to your admin email.' });
     } catch (error) {
       console.error('❌ Admin login OTP error:', error.message);
