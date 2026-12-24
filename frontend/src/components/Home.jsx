@@ -91,6 +91,22 @@ function Home() {
         </div>
       </div>
 
+      <div className="home-card">
+        <h2 className="section-title">Free Student Tools</h2>
+        <div className="feature-grid">
+          <div className="feature-card">
+            <i className="fas fa-file-alt feature-icon"></i>
+            <h3><Link to="/resume-builder">Free Resume Builder for Students</Link></h3>
+            <p>Create a student CV with education, skills, projects and experience, then download a PDF.</p>
+          </div>
+          <div className="feature-card">
+            <i className="fas fa-lightbulb feature-icon"></i>
+            <h3><Link to="/ai-study-assistant">Exam Saarthi Paper Assistant</Link></h3>
+            <p>Get help finding question papers by university, course, semester and year.</p>
+          </div>
+        </div>
+      </div>
+
       {/* Mission Section */}
       <div className="home-card mission-card">
         <h2 className="section-title">Our Mission</h2>

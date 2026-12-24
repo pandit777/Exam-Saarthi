@@ -67,6 +67,18 @@ const clearAllCookies = () => {
 };
 
 export const api = {
+  studyAssistant: async (messages) => {
+    const res = await fetch(`${API_URL}/assistant/study`, {
+      method: 'POST',
+      credentials: 'omit',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages }),
+    });
+    const data = await safeJson(res);
+    if (!res.ok) throw new Error(data.message || 'The Exam Saarthi Paper Assistant could not respond.');
+    return data;
+  },
+
   sendRegistrationOtp: async (email) => {
     const res = await fetch(`${API_URL}/auth/register/send-otp`, {
       method: 'POST',

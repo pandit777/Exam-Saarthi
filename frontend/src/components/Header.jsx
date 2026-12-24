@@ -134,6 +134,8 @@ function Header({ theme, toggleTheme }) {
     if (path.startsWith('/igu-')) return '📝 IGU Previous Year Papers — Search by subject, semester or year and download after login.';
     if (path === '/about') return '💡 Learn more about Exam Saarthi — Making previous year papers simple and accessible.';
     if (path === '/contact') return '📩 Need help? Contact the Exam Saarthi team for support and suggestions.';
+    if (path === '/resume-builder') return 'Create a student resume with the Exam Saarthi resume builder.';
+    if (path === '/ai-study-assistant') return 'Need a question paper? The Exam Saarthi Paper Assistant can guide you.';
     if (path === '/login' || path === '/register') return '🔐 Login or register to access and download previous year question papers.';
     if (path === '/dashboard') return '📊 Your Exam Saarthi dashboard — Track your profile and downloaded papers.';
     if (path === '/profile') return '👤 Manage your Exam Saarthi profile and account details.';
@@ -184,6 +186,14 @@ function Header({ theme, toggleTheme }) {
                 className={isActive('/contact') ? 'active-nav-link' : ''}
               >
                 Contact
+              </Link>
+            </li>
+            <li>
+              <Link
+                to="/resume-builder"
+                className={isActive('/resume-builder') ? 'active-nav-link' : ''}
+              >
+                Resume Builder
               </Link>
             </li>
           </ul>
@@ -387,6 +397,9 @@ function Header({ theme, toggleTheme }) {
             </li>
             <li>
               <Link to="/contact">Contact</Link>
+            </li>
+            <li>
+              <Link to="/resume-builder">Resume Builder</Link>
             </li>
           </ul>
 

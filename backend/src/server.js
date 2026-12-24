@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 import http from 'http';
 import rateLimit from 'express-rate-limit';
 import authRoutes from './routes/auth.js';
+import assistantRoutes from './routes/assistant.js';
 import { requireAuth } from './middleware/authMiddleware.js'; // ← नया सुरक्षा मिडिलवेयर इम्पोर्ट किया
 import { FRONTEND_ORIGINS, FRONTEND_URL } from './utils/frontendConfig.js';
 
@@ -116,6 +117,7 @@ app.use('/api/auth/register', authLimiter);
 // ROUTES
 // =====================================================
 app.use('/api/auth', authRoutes);
+app.use('/api/assistant', assistantRoutes);
 
 app.get('/', (req, res) => {
   res.json({

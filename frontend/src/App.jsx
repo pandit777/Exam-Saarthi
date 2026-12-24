@@ -45,6 +45,7 @@ import AdminLogin from './components/AdminLogin';
 import AdminDashboard from './components/AdminDashboard';
 
 import ResumeBuilder from './components/ResumeBuilder';
+import AIStudyAssistant from './components/AIStudyAssistant';
 
 import logo from './assets/logo.png';
 
@@ -89,6 +90,7 @@ const seoData = {
       'Access Delhi University previous year question papers and PYQ PDFs.',
     keywords:
       'DU PYQ, Delhi University PYQ, DU previous year papers',
+    canonicalPath: '/du',
   },
 
   '/about': {
@@ -105,6 +107,24 @@ const seoData = {
       'Contact Exam Saarthi for questions and support.',
     keywords:
       'contact Exam Saarthi, support',
+  },
+
+  '/resume-builder': {
+    title: 'Free Resume Builder for Students & Freshers | Exam Saarthi',
+    description:
+      'Create a polished student resume with Exam Saarthi’s free online resume builder. Add education, skills, projects and experience, then download a PDF.',
+    keywords:
+      'free resume builder for students, resume builder for freshers, student CV maker, college student resume, Exam Saarthi',
+    schemaType: 'WebApplication',
+  },
+
+  '/ai-study-assistant': {
+    title: 'Exam Saarthi Paper Assistant | Find University PYQ Papers',
+    description:
+      'Need help finding a university question paper? The Exam Saarthi Paper Assistant guides you to PYQ papers by university, course, semester and year.',
+    keywords:
+      'Exam Saarthi question papers, university PYQ finder, previous year question papers, paper download help, IGU PYQ',
+    schemaType: 'WebApplication',
   },
 
   '/notifications': {
@@ -155,7 +175,7 @@ function Seo() {
     }
 
     const canonicalUrl =
-      `${siteUrl}${path === '/' ? '' : path}`;
+      `${siteUrl}${page.canonicalPath || (path === '/' ? '' : path)}`;
 
     document.title = page.title;
 
@@ -221,11 +241,8 @@ function Seo() {
       'property'
     );
 
-    setMetaTag(
-      'og:image',
-      `${siteUrl}/icons.svg`,
-      'property'
-    );
+    setMetaTag('og:image', `${siteUrl}/pwa-512x512.png`, 'property');
+    setMetaTag('og:image:alt', 'Exam Saarthi app icon', 'property');
 
     setMetaTag(
       'twitter:card',
@@ -242,19 +259,31 @@ function Seo() {
       page.description
     );
 
-    setMetaTag(
-      'twitter:image',
-      `${siteUrl}/icons.svg`
-    );
+    setMetaTag('twitter:image', `${siteUrl}/pwa-512x512.png`);
 
-    const schema = {
-      '@context': 'https://schema.org',
-      '@type': 'WebSite',
-      name: 'Exam Saarthi',
-      url: siteUrl,
-      description:
-        'Exam Saarthi provides previous year question papers and academic resources.',
-    };
+    const schema = page.schemaType === 'WebApplication'
+      ? {
+          '@context': 'https://schema.org',
+          '@type': 'WebApplication',
+          name: page.title,
+          url: canonicalUrl,
+          description: page.description,
+          applicationCategory: 'EducationalApplication',
+          operatingSystem: 'Web browser',
+          isPartOf: {
+            '@type': 'WebSite',
+            name: 'Exam Saarthi',
+            url: siteUrl,
+          },
+        }
+      : {
+          '@context': 'https://schema.org',
+          '@type': 'WebSite',
+          name: 'Exam Saarthi',
+          url: siteUrl,
+          description:
+            'Exam Saarthi provides previous year question papers and academic resources.',
+        };
 
     let structuredData =
       document.querySelector(
@@ -523,6 +552,11 @@ function AppContent() {
                 <Route
                   path="/resume-builder"
                   element={<ResumeBuilder />}
+                />
+
+                <Route
+                  path="/ai-study-assistant"
+                  element={<AIStudyAssistant />}
                 />
 
                 {/* ADMIN */}

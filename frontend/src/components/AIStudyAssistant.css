@@ -1,0 +1,231 @@
+.study-assistant-page {
+  width: min(100% - 2rem, 940px);
+  margin: 0 auto;
+  padding: 2rem 0 4rem;
+}
+
+.study-assistant-intro {
+  margin-bottom: 1.5rem;
+}
+
+.study-assistant-eyebrow {
+  margin-bottom: .65rem;
+  color: #a45b2a;
+  font-size: .75rem;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.study-assistant-intro h1 {
+  margin: 0;
+  color: var(--primary-deep-blue);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  line-height: 1.1;
+}
+
+.study-assistant-intro > p:not(.study-assistant-eyebrow) {
+  max-width: 720px;
+  margin: .9rem 0 0;
+  color: var(--text-soft);
+  line-height: 1.7;
+}
+
+.study-assistant-related a {
+  color: var(--primary-rich-blue);
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+
+.study-assistant-chat {
+  padding: clamp(1rem, 3vw, 1.5rem);
+  background: var(--card-bg-light);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-medium);
+}
+
+.study-assistant-transcript {
+  display: flex;
+  min-height: 280px;
+  max-height: 55vh;
+  flex-direction: column;
+  gap: .85rem;
+  overflow-y: auto;
+  padding: .25rem;
+}
+
+.study-assistant-welcome {
+  display: flex;
+  align-items: flex-start;
+  gap: .85rem;
+  margin: auto;
+  padding: 1rem;
+  color: var(--text-main);
+}
+
+.study-assistant-welcome h2 {
+  margin: 0 0 .4rem;
+  color: var(--primary-deep-blue);
+  font-size: 1.15rem;
+}
+
+.study-assistant-welcome p,
+.study-assistant-message p {
+  margin: 0;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.study-assistant-avatar {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--primary-rich-blue);
+}
+
+.study-assistant-message {
+  max-width: 88%;
+  padding: .85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text-main);
+  background: var(--bg-soft-gradient);
+}
+
+.study-assistant-message.user {
+  align-self: flex-end;
+  color: #fff;
+  background: var(--primary-rich-blue);
+}
+
+.study-assistant-message strong {
+  display: block;
+  margin-bottom: .35rem;
+  font-size: .75rem;
+}
+
+.study-assistant-thinking {
+  color: var(--text-muted);
+  font-size: .9rem;
+}
+
+.study-assistant-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+  margin: 1rem 0;
+}
+
+.study-assistant-prompts button {
+  min-height: 38px;
+  padding: .45rem .7rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--primary-rich-blue);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: .78rem;
+}
+
+.study-assistant-prompts button:hover {
+  background: var(--bg-soft-gradient);
+}
+
+.study-assistant-form {
+  margin-top: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.study-assistant-form textarea {
+  display: block;
+  width: 100%;
+  min-height: 82px;
+  padding: .85rem;
+  border: 0;
+  color: var(--text-main);
+  background: transparent;
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.study-assistant-form textarea:focus {
+  outline: 2px solid var(--primary-rich-blue);
+  outline-offset: -2px;
+}
+
+.study-assistant-form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .5rem .65rem;
+  color: var(--text-muted);
+  font-size: .75rem;
+}
+
+.study-assistant-form-footer button {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: .5rem;
+  padding: .55rem .85rem;
+  border: 0;
+  border-radius: 6px;
+  color: #fff;
+  background: var(--primary-rich-blue);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+
+.study-assistant-form-footer button:disabled {
+  cursor: not-allowed;
+  opacity: .6;
+}
+
+.study-assistant-error {
+  margin: .75rem 0;
+  color: #b42318;
+  font-size: .9rem;
+}
+
+.study-assistant-disclaimer {
+  margin: .8rem 0 0;
+  color: var(--text-muted);
+  font-size: .75rem;
+  line-height: 1.6;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 600px) {
+  .study-assistant-page {
+    width: min(100% - 1.25rem, 940px);
+    padding-top: 1.25rem;
+  }
+
+  .study-assistant-message {
+    max-width: 96%;
+  }
+}
