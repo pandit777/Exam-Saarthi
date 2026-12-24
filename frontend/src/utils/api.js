@@ -67,12 +67,16 @@ const clearAllCookies = () => {
 };
 
 export const api = {
-  studyAssistant: async (messages) => {
-    const res = await fetch(`${API_URL}/assistant/study`, {
+  askPaperAssistant: async ({ question, file, consent }) => {
+    const formData = new FormData();
+    formData.set('question', question || '');
+    formData.set('consent', consent ? 'true' : 'false');
+    if (file) formData.set('file', file);
+
+    const res = await fetch(`${API_URL}/assistant/ask`, {
       method: 'POST',
       credentials: 'omit',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages }),
+      body: formData,
     });
     const data = await safeJson(res);
     if (!res.ok) throw new Error(data.message || 'The Exam Saarthi Paper Assistant could not respond.');
@@ -286,6 +290,30 @@ export const api = {
     });
     const data = await safeJson(res);
     if (!res.ok) throw new Error(data.message || 'Failed to load contact queries');
+    return data;
+  },
+
+  getAdminAssistantQuestions: async () => {
+    const res = await fetch(`${API_URL}/auth/admin/assistant-questions/list`, {
+      method: 'POST',
+      credentials: 'omit',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ access_token: authToken }),
+    });
+    const data = await safeJson(res);
+    if (!res.ok) throw new Error(data.message || 'Failed to load Paper Assistant questions');
+    return data;
+  },
+
+  deleteAdminAssistantQuestion: async (questionId) => {
+    const res = await fetch(`${API_URL}/auth/admin/assistant-questions/delete`, {
+      method: 'POST',
+      credentials: 'omit',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ questionId, access_token: authToken }),
+    });
+    const data = await safeJson(res);
+    if (!res.ok) throw new Error(data.message || 'Failed to delete Paper Assistant question');
     return data;
   },
 

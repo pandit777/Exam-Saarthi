@@ -6,6 +6,7 @@ import http from 'http';
 import rateLimit from 'express-rate-limit';
 import authRoutes from './routes/auth.js';
 import assistantRoutes from './routes/assistant.js';
+import { purgeExpiredAssistantQuestions } from './jobs/purgeExpiredAssistantQuestions.js';
 import { requireAuth } from './middleware/authMiddleware.js'; // ← नया सुरक्षा मिडिलवेयर इम्पोर्ट किया
 import { FRONTEND_ORIGINS, FRONTEND_URL } from './utils/frontendConfig.js';
 
@@ -205,6 +206,23 @@ const server = http.createServer(
 
 server.maxHeadersCount = 2000;
 
+const purgeAssistantQuestions = async () => {
+  try {
+    const deletedCount = await purgeExpiredAssistantQuestions();
+    if (deletedCount) {
+      console.log(`🧹 Deleted ${deletedCount} expired Exam Saarthi assistant question(s).`);
+    }
+  } catch (error) {
+    console.error('❌ Expired assistant question cleanup failed:', error.message);
+  }
+};
+
+void purgeAssistantQuestions();
+const assistantCleanupInterval = setInterval(() => {
+  void purgeAssistantQuestions();
+}, 15 * 60 * 1000);
+assistantCleanupInterval.unref();
+
 // =====================================================
 // START SERVER
 // =====================================================
@@ -225,12 +243,14 @@ server.listen(PORT, () => {
 // GRACEFUL SHUTDOWN
 // =====================================================
 process.on('SIGTERM', () => {
+  clearInterval(assistantCleanupInterval);
   server.close(() => {
     process.exit(0);
   });
 });
 
 process.on('SIGINT', () => {
+  clearInterval(assistantCleanupInterval);
   server.close(() => {
     process.exit(0);
   });

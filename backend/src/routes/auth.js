@@ -1127,6 +1127,89 @@ const verifyAdmin = async (req) => {
   return { user, profile };
 };
 
+router.post('/admin/assistant-questions/list', async (req, res) => {
+  try {
+    await verifyAdmin(req);
+
+    const { data, error } = await supabaseAdmin
+      .from('assistant_questions')
+      .select('id, question_text, attachment_path, attachment_name, assistant_reply, intent, created_at, expires_at')
+      .gt('expires_at', new Date().toISOString())
+      .order('created_at', { ascending: false })
+      .limit(200);
+
+    if (error) {
+      if (error.code === '42P01' || error.code === '42703') {
+        return res.status(503).json({
+          success: false,
+          message: 'Paper Assistant inbox is not set up yet. Run backend/supabase/assistant_questions.sql in the Supabase SQL Editor.',
+        });
+      }
+      throw error;
+    }
+
+    const questions = await Promise.all((data || []).map(async (question) => {
+      if (!question.attachment_path) return { ...question, attachment_url: null };
+      const { data: signedUrl, error: signedUrlError } = await supabaseAdmin
+        .storage
+        .from('exam-saarthi-assistant-uploads')
+        .createSignedUrl(question.attachment_path, 300);
+      if (signedUrlError) throw signedUrlError;
+      return { ...question, attachment_url: signedUrl.signedUrl };
+    }));
+
+    return res.json({ success: true, questions });
+  } catch (error) {
+    console.error('❌ Admin assistant question lookup failed:', error.message);
+    const status = ['Admin access required', 'Invalid token', 'Authorization token required'].includes(error.message) ? 403 : 500;
+    return res.status(status).json({ success: false, message: error.message || 'Unable to load Paper Assistant questions.' });
+  }
+});
+
+router.post(
+  '/admin/assistant-questions/delete',
+  [body('questionId').isUUID().withMessage('Invalid assistant question.')],
+  async (req, res) => {
+    try {
+      const validationErrors = validationResult(req);
+      if (!validationErrors.isEmpty()) {
+        return res.status(400).json({ success: false, message: validationErrors.array()[0].msg });
+      }
+
+      await verifyAdmin(req);
+      const questionId = req.body.questionId;
+      const { data: question, error: lookupError } = await supabaseAdmin
+        .from('assistant_questions')
+        .select('id, attachment_path')
+        .eq('id', questionId)
+        .maybeSingle();
+
+      if (lookupError) throw lookupError;
+      if (!question) return res.status(404).json({ success: false, message: 'Assistant question not found.' });
+
+      if (question.attachment_path) {
+        const { error: storageError } = await supabaseAdmin
+          .storage
+          .from('exam-saarthi-assistant-uploads')
+          .remove([question.attachment_path]);
+        if (storageError) throw storageError;
+      }
+
+      const { error: deleteError } = await supabaseAdmin
+        .from('assistant_questions')
+        .delete()
+        .eq('id', questionId);
+
+      if (deleteError) throw deleteError;
+      return res.json({ success: true });
+    } catch (error) {
+      console.error('❌ Admin assistant question deletion failed:', error.message);
+      const status = ['Admin access required', 'Invalid token', 'Authorization token required'].includes(error.message) ? 403 : 500;
+      return res.status(status).json({ success: false, message: error.message || 'Unable to delete assistant question.' });
+    }
+  }
+);
+
 router.post(
   '/admin/notifications',
   [

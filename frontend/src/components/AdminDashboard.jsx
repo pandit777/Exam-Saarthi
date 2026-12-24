@@ -28,6 +28,10 @@ function AdminDashboard() {
   const [contacts, setContacts] = useState([]);
   const [contactsLoading, setContactsLoading] = useState(false);
   const [contactsError, setContactsError] = useState('');
+  const [assistantQuestions, setAssistantQuestions] = useState([]);
+  const [assistantQuestionsLoading, setAssistantQuestionsLoading] = useState(false);
+  const [assistantQuestionsError, setAssistantQuestionsError] = useState('');
+  const [assistantQuestionDeletingId, setAssistantQuestionDeletingId] = useState('');
   const [replyDrafts, setReplyDrafts] = useState({});
   const [replySendingId, setReplySendingId] = useState('');
   const [notificationMode, setNotificationMode] = useState('single');
@@ -112,11 +116,43 @@ function AdminDashboard() {
     }
   };
 
+  const fetchAssistantQuestions = async () => {
+    setAssistantQuestionsLoading(true);
+    setAssistantQuestionsError('');
+    try {
+      const response = await api.getAdminAssistantQuestions();
+      setAssistantQuestions(response.questions || []);
+    } catch (error) {
+      setAssistantQuestionsError(error.message || 'Unable to load Paper Assistant questions.');
+    } finally {
+      setAssistantQuestionsLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (isAdminUser && activeTab === 'queries') {
       void fetchContacts();
     }
   }, [isAdminUser, activeTab]);
+
+  useEffect(() => {
+    if (isAdminUser && activeTab === 'assistant-questions') {
+      void fetchAssistantQuestions();
+    }
+  }, [isAdminUser, activeTab]);
+
+  const handleDeleteAssistantQuestion = async (questionId) => {
+    setAssistantQuestionDeletingId(questionId);
+    setAssistantQuestionsError('');
+    try {
+      await api.deleteAdminAssistantQuestion(questionId);
+      setAssistantQuestions((current) => current.filter((question) => question.id !== questionId));
+    } catch (error) {
+      setAssistantQuestionsError(error.message || 'Unable to delete this question.');
+    } finally {
+      setAssistantQuestionDeletingId('');
+    }
+  };
 
   const handleLogout = async () => {
     await logout();
@@ -332,6 +368,9 @@ function AdminDashboard() {
           </button>
           <button className={activeTab === 'queries' ? 'active' : ''} onClick={() => setActiveTab('queries')}>
             <i className="fas fa-inbox"></i> Queries
+          </button>
+          <button className={activeTab === 'assistant-questions' ? 'active' : ''} onClick={() => setActiveTab('assistant-questions')}>
+            <i className="fas fa-robot"></i> Assistant Inbox
           </button>
           <button className={activeTab === 'notifications' ? 'active' : ''} onClick={() => setActiveTab('notifications')}>
             <i className="fas fa-bell"></i> Notifications
@@ -615,6 +654,83 @@ function AdminDashboard() {
                 <div className="empty-state">
                   <i className="fas fa-inbox"></i>
                   <p>No contact queries yet.</p>
+                </div>
+              ) : null}
+            </section>
+          )}
+
+          {activeTab === 'assistant-questions' && (
+            <section className="admin-section admin-query-section">
+              <div className="admin-query-toolbar">
+                <div>
+                  <h2>Exam Saarthi Paper Assistant submissions ({assistantQuestions.length})</h2>
+                  <p>Questions and uploaded files are automatically deleted after 3 days.</p>
+                </div>
+                <button type="button" className="admin-secondary-btn" onClick={fetchAssistantQuestions} disabled={assistantQuestionsLoading}>
+                  <i className={`fas ${assistantQuestionsLoading ? 'fa-spinner fa-spin' : 'fa-sync-alt'}`}></i>
+                  {assistantQuestionsLoading ? 'Loading...' : 'Refresh'}
+                </button>
+              </div>
+
+              {assistantQuestionsError && (
+                <div className="alert alert-error" role="alert">
+                  {assistantQuestionsError}{' '}
+                  <button type="button" onClick={fetchAssistantQuestions} disabled={assistantQuestionsLoading}>Retry</button>
+                </div>
+              )}
+
+              {assistantQuestionsLoading ? (
+                <div className="admin-loading">
+                  <div className="spinner"></div>
+                  <p>Loading assistant submissions...</p>
+                </div>
+              ) : assistantQuestions.length > 0 ? (
+                <div className="admin-query-list">
+                  {assistantQuestions.map((question) => (
+                    <article className="admin-query-card" key={question.id}>
+                      <div className="admin-query-heading">
+                        <div>
+                          <h3>{question.attachment_name || 'Student question'}</h3>
+                          <span>{question.intent.replace(/_/g, ' ')}</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="admin-secondary-btn"
+                          onClick={() => handleDeleteAssistantQuestion(question.id)}
+                          disabled={assistantQuestionDeletingId === question.id}
+                        >
+                          {assistantQuestionDeletingId === question.id ? 'Deleting...' : 'Delete'}
+                        </button>
+                      </div>
+
+                      <div className="admin-query-meta">
+                        <time dateTime={question.created_at}>
+                          Received {question.created_at ? new Date(question.created_at).toLocaleString() : 'date unavailable'}
+                        </time>
+                        <time dateTime={question.expires_at}>
+                          Expires {question.expires_at ? new Date(question.expires_at).toLocaleString() : 'in 3 days'}
+                        </time>
+                      </div>
+
+                      {question.question_text && <p className="admin-query-message">{question.question_text}</p>}
+                      {question.attachment_url && (
+                        <p className="admin-query-message">
+                          <a href={question.attachment_url} target="_blank" rel="noreferrer">
+                            Open uploaded question paper
+                          </a>
+                        </p>
+                      )}
+                      <div className="admin-query-sent-response">
+                        <strong>Assistant response</strong>
+                        <p>{question.assistant_reply}</p>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : !assistantQuestionsError ? (
+                <div className="empty-state">
+                  <i className="fas fa-inbox"></i>
+                  <p>No Paper Assistant submissions in the last 3 days.</p>
                 </div>
               ) : null}
             </section>

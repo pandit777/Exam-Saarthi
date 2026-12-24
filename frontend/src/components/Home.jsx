@@ -146,6 +146,15 @@ function Home() {
               <p>Free access to essential academic resources for every student.</p>
             </div>
           </div>
+
+          <Link
+            to="/ai-study-assistant"
+            className="paper-assistant-launcher"
+            aria-label="Ask Exam Saarthi Paper Assistant"
+          >
+            <i className="fas fa-comment-dots" aria-hidden="true"></i>
+            <span>Ask</span>
+          </Link>
         </div>
       </div>
     </div>
