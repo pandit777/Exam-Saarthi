@@ -358,7 +358,7 @@ ${section('Skills', skillsBody) || ''}
   return (
     <div className="resume-builder-page">
       <div className="resume-builder-intro">
-        <div><Link to="/dashboard" className="resume-back-link"><i className="fas fa-arrow-left"></i> Dashboard</Link><p className="resume-eyebrow">Resume Studio</p><h1>Free Resume Builder for Students &amp; Freshers</h1><p>Use this free resume builder for students to organize your education, skills, projects and experience into a clean, downloadable PDF.</p><Link to="/ai-study-assistant" className="resume-back-link">Need exam prep help? Try the AI Study Assistant <i className="fas fa-arrow-right"></i></Link></div>
+        <div><Link to="/dashboard" className="resume-back-link"><i className="fas fa-arrow-left"></i> Dashboard</Link><p className="resume-eyebrow">Resume Studio</p><h1>Free Resume Builder for Students &amp; Freshers</h1><p>Use this free resume builder for students to organize your education, skills, projects and experience into a clean, downloadable PDF.</p></div>
         <div className="resume-intro-mark"><i className="fas fa-file-signature"></i><span>LaTeX<br />ready</span></div>
       </div>
       <section className="resume-studio-tools">

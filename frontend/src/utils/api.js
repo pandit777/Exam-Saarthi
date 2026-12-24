@@ -67,10 +67,9 @@ const clearAllCookies = () => {
 };
 
 export const api = {
-  askPaperAssistant: async ({ question, file, consent }) => {
+  askPaperAssistant: async ({ question, file }) => {
     const formData = new FormData();
     formData.set('question', question || '');
-    formData.set('consent', consent ? 'true' : 'false');
     if (file) formData.set('file', file);
 
     const res = await fetch(`${API_URL}/assistant/ask`, {

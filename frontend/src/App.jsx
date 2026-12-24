@@ -45,7 +45,6 @@ import AdminLogin from './components/AdminLogin';
 import AdminDashboard from './components/AdminDashboard';
 
 import ResumeBuilder from './components/ResumeBuilder';
-import AIStudyAssistant from './components/AIStudyAssistant';
 
 import logo from './assets/logo.png';
 
@@ -115,15 +114,6 @@ const seoData = {
       'Create a polished student resume with Exam Saarthi’s free online resume builder. Add education, skills, projects and experience, then download a PDF.',
     keywords:
       'free resume builder for students, resume builder for freshers, student CV maker, college student resume, Exam Saarthi',
-    schemaType: 'WebApplication',
-  },
-
-  '/ai-study-assistant': {
-    title: 'Exam Saarthi Paper Assistant | Find University PYQ Papers',
-    description:
-      'Need help finding a university question paper? The Exam Saarthi Paper Assistant guides you to PYQ papers by university, course, semester and year.',
-    keywords:
-      'Exam Saarthi question papers, university PYQ finder, previous year question papers, paper download help, IGU PYQ',
     schemaType: 'WebApplication',
   },
 
@@ -556,7 +546,7 @@ function AppContent() {
 
                 <Route
                   path="/ai-study-assistant"
-                  element={<AIStudyAssistant />}
+                  element={<Navigate to="/" replace />}
                 />
 
                 {/* ADMIN */}

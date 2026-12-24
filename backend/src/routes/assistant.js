@@ -72,9 +72,6 @@ router.post('/ask', questionLimiter, parseUpload, async (req, res) => {
   const question = String(req.body?.question || '').trim();
   const file = req.file || null;
 
-  if (req.body?.consent !== 'true') {
-    return res.status(400).json({ success: false, message: 'Consent is required before saving a question or file.' });
-  }
   if (!question && !file) {
     return res.status(400).json({ success: false, message: 'Type a question or attach a paper.' });
   }

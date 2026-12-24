@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import AIStudyAssistant from './AIStudyAssistant';
 
 function AnimatedStat({ target, suffix = '' }) {
   const [value, setValue] = useState(0);
@@ -28,6 +28,7 @@ function AnimatedStat({ target, suffix = '' }) {
 }
 
 function Home() {
+  const [assistantOpen, setAssistantOpen] = useState(false);
 
   return (
     <div className="home-page">
@@ -99,11 +100,6 @@ function Home() {
             <h3><Link to="/resume-builder">Free Resume Builder for Students</Link></h3>
             <p>Create a student CV with education, skills, projects and experience, then download a PDF.</p>
           </div>
-          <div className="feature-card">
-            <i className="fas fa-lightbulb feature-icon"></i>
-            <h3><Link to="/ai-study-assistant">Exam Saarthi Paper Assistant</Link></h3>
-            <p>Get help finding question papers by university, course, semester and year.</p>
-          </div>
         </div>
       </div>
 
@@ -147,16 +143,26 @@ function Home() {
             </div>
           </div>
 
-          <Link
-            to="/ai-study-assistant"
-            className="paper-assistant-launcher"
-            aria-label="Ask Exam Saarthi Paper Assistant"
-          >
-            <i className="fas fa-comment-dots" aria-hidden="true"></i>
-            <span>Ask</span>
-          </Link>
         </div>
       </div>
+
+      <button
+        type="button"
+        className="paper-assistant-launcher"
+        onClick={() => setAssistantOpen(true)}
+        aria-haspopup="dialog"
+        aria-expanded={assistantOpen}
+      >
+        <span className="paper-assistant-launcher-icon" aria-hidden="true">
+          <i className="fas fa-wand-magic-sparkles"></i>
+        </span>
+        <span className="paper-assistant-launcher-copy">
+          <strong>Ask AI</strong>
+          <small>Exam Saarthi Assistant</small>
+        </span>
+        <span className="paper-assistant-launcher-status" aria-hidden="true"></span>
+      </button>
+      {assistantOpen && <AIStudyAssistant onClose={() => setAssistantOpen(false)} />}
     </div>
   );
 }

@@ -3,29 +3,57 @@ import { Link } from 'react-router-dom';
 import { api } from '../utils/api';
 import './AIStudyAssistant.css';
 
-const starterPrompts = [
-  'IGU BTech',
-  'IGU BCA semester 1 paper',
-  'How do I download a paper?',
-  'Can you solve this question paper?',
-];
-
 const acceptedFileTypes = ['application/pdf', 'image/jpeg', 'image/png'];
 const maxFileSize = 5 * 1024 * 1024;
 
-function AIStudyAssistant() {
+function AIStudyAssistant({ onClose }) {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
   const [selectedFile, setSelectedFile] = useState(null);
-  const [consent, setConsent] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const fileInputRef = useRef(null);
+  const questionInputRef = useRef(null);
+  const panelRef = useRef(null);
   const transcriptEndRef = useRef(null);
 
   useEffect(() => {
     transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages, sending]);
+
+  useEffect(() => {
+    const previousFocus = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    questionInputRef.current?.focus();
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Tab') return;
+
+      const focusable = panelRef.current?.querySelectorAll(
+        'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), a[href]'
+      );
+      if (!focusable?.length) return;
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+      previousFocus?.focus?.();
+    };
+  }, [onClose]);
 
   const handleFileSelection = (event) => {
     const file = event.target.files?.[0] || null;
@@ -50,7 +78,7 @@ function AIStudyAssistant() {
     event.preventDefault();
     const question = draft.trim();
     const file = selectedFile;
-    if ((!question && !file) || !consent || sending) return;
+    if ((!question && !file) || sending) return;
 
     const userMessage = {
       role: 'user',
@@ -62,7 +90,7 @@ function AIStudyAssistant() {
     setError('');
 
     try {
-      const response = await api.askPaperAssistant({ question, file, consent });
+      const response = await api.askPaperAssistant({ question, file });
       setMessages((current) => [...current, {
         role: 'assistant',
         content: response.reply,
@@ -70,7 +98,6 @@ function AIStudyAssistant() {
       }]);
       setDraft('');
       setSelectedFile(null);
-      setConsent(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
     } catch (requestError) {
       setMessages((current) => current.slice(0, -1));
@@ -81,74 +108,69 @@ function AIStudyAssistant() {
   };
 
   return (
-    <div className="study-assistant-page">
-      <section className="study-assistant-intro">
-        <p className="study-assistant-eyebrow">Exam Saarthi student tools</p>
-        <h1>Exam Saarthi AI Assistant</h1>
-        <p>
-          Type a course like IGU BTech to get its direct Exam Saarthi link. You can also
-          ask how to find a paper or upload a question paper.
-        </p>
-        <p className="study-assistant-related">
-          Browse papers: <Link to="/university">all universities</Link>, <Link to="/igu">IGU</Link>, or <Link to="/du">Delhi University</Link>.
-        </p>
-      </section>
+    <>
+      <button
+        type="button"
+        className="assistant-backdrop"
+        aria-label="Close Exam Saarthi Assistant"
+        onClick={onClose}
+      />
+      <aside
+        ref={panelRef}
+        className="assistant-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="assistant-panel-title"
+      >
+        <header className="assistant-panel-header">
+          <span className="assistant-brand-mark" aria-hidden="true">
+            <i className="fas fa-wand-magic-sparkles"></i>
+          </span>
+          <div className="assistant-brand-copy">
+            <h2 id="assistant-panel-title">Exam Saarthi Assistant</h2>
+            <span><i aria-hidden="true"></i> Ready to help</span>
+          </div>
+          <button type="button" className="assistant-close" onClick={onClose} aria-label="Close assistant">
+            <i className="fas fa-times" aria-hidden="true"></i>
+          </button>
+        </header>
 
-      <section className="study-assistant-chat" aria-label="Exam Saarthi AI Assistant chat">
         <div className="study-assistant-transcript" aria-live="polite">
-          {messages.length === 0 ? (
-            <div className="study-assistant-welcome">
-              <span className="study-assistant-avatar" aria-hidden="true">
-                <i className="fas fa-comment-dots"></i>
-              </span>
-              <div>
-                <h2>Ask Exam Saarthi</h2>
-                <p>Get a course link, paper-finding help, or submit a question paper.</p>
-              </div>
-            </div>
-          ) : (
-            messages.map((message, index) => (
-              <article className={`study-assistant-message ${message.role}`} key={`${message.role}-${index}`}>
-                <strong>{message.role === 'assistant' ? 'Exam Saarthi AI Assistant' : 'You'}</strong>
-                <p>{message.content}</p>
-                {message.attachmentName && <small>Attached: {message.attachmentName}</small>}
-                {message.links?.length > 0 && (
-                  <div className="study-assistant-links">
-                    {message.links.map((link) => (
-                      <Link key={`${link.path}-${link.label}`} to={link.path}>
-                        {link.label}
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </article>
-            ))
-          )}
+          {messages.map((message, index) => (
+            <article
+              className={`study-assistant-message ${message.role}`}
+              key={`${message.role}-${index}`}
+              aria-label={message.role === 'user' ? 'Your message' : 'Exam Saarthi response'}
+            >
+              <p>{message.content}</p>
+              {message.attachmentName && <small>Attached: {message.attachmentName}</small>}
+              {message.links?.length > 0 && (
+                <div className="study-assistant-links">
+                  {message.links.map((link) => (
+                    <Link key={`${link.path}-${link.label}`} to={link.path}>
+                      {link.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </article>
+          ))}
           {sending && <p className="study-assistant-thinking" role="status">Saving your question…</p>}
           <div ref={transcriptEndRef} />
         </div>
 
         {error && <p className="study-assistant-error" role="alert">{error}</p>}
 
-        {messages.length === 0 && (
-          <div className="study-assistant-prompts" aria-label="Example requests">
-            {starterPrompts.map((prompt) => (
-              <button type="button" key={prompt} onClick={() => setDraft(prompt)}>
-                {prompt}
-              </button>
-            ))}
-          </div>
-        )}
-
         <form className="study-assistant-form" onSubmit={submitQuestion}>
-          <label className="sr-only" htmlFor="study-question">Your question for Exam Saarthi</label>
+          <label className="sr-only" htmlFor="study-question">Message Exam Saarthi Assistant</label>
           <textarea
+            ref={questionInputRef}
             id="study-question"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            placeholder="Type a course or ask about finding a paper…"
+            placeholder="Message Exam Saarthi Assistant…"
             maxLength={8000}
-            rows={3}
+            rows={2}
           />
           <div className="study-assistant-form-footer">
             <span>{draft.length}/8000</span>
@@ -180,31 +202,20 @@ function AIStudyAssistant() {
             </div>
           )}
 
-          <label className="study-assistant-consent">
-            <input
-              type="checkbox"
-              checked={consent}
-              onChange={(event) => setConsent(event.target.checked)}
-            />
-            <span>
-              I agree that Exam Saarthi can save my question and uploaded file for admin review.
-              They will be automatically deleted after 3 days. I will not include personal information.
-            </span>
-          </label>
+          <p className="study-assistant-save-notice">
+            When you send, your message and file are saved for admin review and deleted after 3 days.
+            Do not include personal information.
+          </p>
 
           <div className="study-assistant-submit-row">
-            <button type="submit" disabled={sending || (!draft.trim() && !selectedFile) || !consent}>
-              {sending ? 'Saving…' : 'Ask'}
-              {!sending && <i className="fas fa-arrow-right" aria-hidden="true"></i>}
+            <button type="submit" disabled={sending || (!draft.trim() && !selectedFile)}>
+              {sending ? 'Sending…' : <i className="fas fa-paper-plane" aria-hidden="true" />}
+              <span className="sr-only">{sending ? 'Sending message' : 'Send message'}</span>
             </button>
           </div>
         </form>
-
-        <p className="study-assistant-disclaimer">
-          Paper solutions are not available yet. Common course links and paper-help responses are handled by Exam Saarthi directly; no Gemini key is needed for them.
-        </p>
-      </section>
-    </div>
+      </aside>
+    </>
   );
 }
 

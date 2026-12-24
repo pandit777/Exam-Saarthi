@@ -135,7 +135,6 @@ function Header({ theme, toggleTheme }) {
     if (path === '/about') return '💡 Learn more about Exam Saarthi — Making previous year papers simple and accessible.';
     if (path === '/contact') return '📩 Need help? Contact the Exam Saarthi team for support and suggestions.';
     if (path === '/resume-builder') return 'Create a student resume with the Exam Saarthi resume builder.';
-    if (path === '/ai-study-assistant') return 'Need a question paper? The Exam Saarthi Paper Assistant can guide you.';
     if (path === '/login' || path === '/register') return '🔐 Login or register to access and download previous year question papers.';
     if (path === '/dashboard') return '📊 Your Exam Saarthi dashboard — Track your profile and downloaded papers.';
     if (path === '/profile') return '👤 Manage your Exam Saarthi profile and account details.';
